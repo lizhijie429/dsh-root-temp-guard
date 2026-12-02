@@ -8,6 +8,8 @@
 
 DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目录 / 临时文件"，把"临时产物统一放临时目录"的项目约定从**文字规则**升级为**执行期拦截**。
 
+**安装**：`dsh plugin --profile web add dsh-root-temp-guard`（已发布到 npm；也可从本地目录安装，见[安装](#安装)）
+
 > ⚠️ **定位说明**：这是一个**卫生/约定守卫**，不是安全边界。文件类工具走参数层（提前拒绝 + 单调守卫）与已解析目标层，命令类只做启发式文本匹配。不要依赖它防御恶意行为——真正的边界是 DSH 沙箱。
 
 ## 版本亮点
@@ -114,13 +116,13 @@ tools/pre-execute 提前拒绝 → ctx.tools.guard() 单调守卫 → 执行工�
 
 ### 方式一：CLI 安装（web / headless 等 CLI 管理的 profile，推荐）
 
-npm 发布后（<https://www.npmjs.com/package/dsh-root-temp-guard>）：
+从 npm 安装（<https://www.npmjs.com/package/dsh-root-temp-guard>）：
 
 ```powershell
 dsh plugin --profile web add dsh-root-temp-guard
 ```
 
-发布前（本地目录安装；本插件无构建步骤）：
+或从本地目录安装（开发调试，或想跟随仓库改动；本插件无构建步骤）：
 
 ```powershell
 dsh plugin --profile web add "file:$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"
@@ -249,7 +251,7 @@ git tag v<版本> && git push origin main --tags     # 3) 打 tag（必须与 pa
 - **DSH Plugin Hub**：<https://dshpluginhub.ai/zh/plugins/dsh-root-temp-guard>（第三方目录，按 GitHub 仓库自动收录）
 - **DSH Hub**：<https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard>（第三方目录，按仓库/README 自动同步）
 - **deepseekplugin.org**：已自动收录到社区目录：<https://deepseekplugin.org/plugins/submitted?slug=lizhijie429-2f-dsh-2d-root-2d-temp-2d-guard>；提交入口 <https://deepseekplugin.org/submit>
-- **npm**：<https://www.npmjs.com/package/dsh-root-temp-guard> —— 发布后可直接 `dsh plugin --profile web add dsh-root-temp-guard`
+- **npm**：<https://www.npmjs.com/package/dsh-root-temp-guard> —— 已发布，可直接 `dsh plugin --profile web add dsh-root-temp-guard`
 - **打包白名单**：发行内容由 `package.json` 的 `files` 决定（20 个运行时文件）；根 `.npmignore` 作为后备，一旦 `files` 被移除或放宽即接管打包规则
 
 ## 版本记录

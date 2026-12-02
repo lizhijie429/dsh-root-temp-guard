@@ -8,6 +8,8 @@
 
 A DSH host plugin that intercepts tool calls creating temporary directories/files in the workspace root, turning "keep temporary artifacts under one temp directory" from a **written convention** into an **enforced check**.
 
+**Install**: `dsh plugin --profile web add dsh-root-temp-guard` (published on npm; a local-directory install is also available, see [Install](#install))
+
 > ⚠️ **Scope**: this is a **hygiene/convention guard**, not a security boundary. File tools are checked by an argument layer (early deny + monotonic guard) and a resolved-target layer; shell commands are matched heuristically. Do not rely on it against malicious behaviour — the real boundary is the DSH sandbox.
 
 ## What's new
@@ -116,13 +118,13 @@ The plugin is a DSH **profile bundle**: `package.json` declares `dsh.bundle.patc
 
 ### Option 1 — CLI install (CLI-managed profiles such as web/headless; recommended)
 
-After the npm release (<https://www.npmjs.com/package/dsh-root-temp-guard>):
+From npm (<https://www.npmjs.com/package/dsh-root-temp-guard>):
 
 ```powershell
 dsh plugin --profile web add dsh-root-temp-guard
 ```
 
-Before the npm release (local directory; the plugin has no build step):
+Or from a local directory (development, or to track the repository; the plugin has no build step):
 
 ```powershell
 dsh plugin --profile web add "file:$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"
@@ -251,7 +253,7 @@ git tag v<version> && git push origin main --tags  # 3) tag; must equal the pack
 - **DSH Plugin Hub**: <https://dshpluginhub.ai/zh/plugins/dsh-root-temp-guard> (third-party directory, auto-listed from GitHub)
 - **DSH Hub**: <https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard> (third-party directory, synced from the repo/README)
 - **deepseekplugin.org**: auto-listed in the community directory at <https://deepseekplugin.org/plugins/submitted?slug=lizhijie429-2f-dsh-2d-root-2d-temp-2d-guard>; submission form: <https://deepseekplugin.org/submit>
-- **npm**: <https://www.npmjs.com/package/dsh-root-temp-guard> — once published, `dsh plugin --profile web add dsh-root-temp-guard` works directly.
+- **npm**: <https://www.npmjs.com/package/dsh-root-temp-guard> — published; `dsh plugin --profile web add dsh-root-temp-guard` works directly.
 - **Publish whitelist**: `files` in `package.json` decides what ships (20 runtime files); the root `.npmignore` is the backstop and takes over if `files` is removed or loosened.
 
 ## Changelog

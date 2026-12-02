@@ -156,7 +156,7 @@
     </div>
     <div class="quick">
       <code>dsh plugin --profile web add dsh-root-temp-guard</code>
-      <span class="pill warn"><span class="zh">npm 发布后可用</span><span class="en">after the npm release</span></span>
+      <span class="pill ok"><span class="zh">已在 npm 发布</span><span class="en">published on npm</span></span>
       <span class="pill ok"><span class="zh">MIT</span><span class="en">MIT</span></span>
     </div>
   </section>
@@ -207,9 +207,9 @@ tools/pre-execute <span class="dim">→</span> ctx.tools.guard() <span class="di
     <div class="steps">
       <div class="card">
         <h3><span class="zh">CLI profile（组合包）</span><span class="en">CLI profile (bundle)</span></h3>
-        <p><span class="zh">web / headless 等由 CLI 管理的 profile，安装后自动插入 <code>root-temp-guard</code> 行。<strong>按包名安装需要在 npm 发布之后</strong>，发布前请使用下面的本地目录方式。</span><span class="en">For web/headless profiles managed by the CLI; installation inserts the <code>root-temp-guard</code> row automatically. <strong>Installing by package name requires the npm release</strong>; before that, use the local directory form below.</span></p>
+        <p><span class="zh">web / headless 等由 CLI 管理的 profile，安装后自动插入 <code>root-temp-guard</code> 行。</span><span class="en">For web/headless profiles managed by the CLI; installation inserts the <code>root-temp-guard</code> row automatically.</span></p>
         <pre>dsh plugin --profile web add dsh-root-temp-guard</pre>
-        <p style="margin-top:10px"><span class="zh">发布前：本地目录安装</span><span class="en">Before the release: from a local directory</span></p>
+        <p style="margin-top:10px"><span class="zh">或从本地目录安装（开发调试）</span><span class="en">Or from a local directory (development)</span></p>
         <pre>dsh plugin --profile web add "file:$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"</pre>
       </div>
       <div class="card">
