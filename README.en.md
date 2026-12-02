@@ -14,6 +14,7 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 ## What's new
 
+- **0.9.2**: the plugin-market index installs from **npm** and declares the `dev` category, the workspace / hygiene / settings labels and the GitHub-stars / npm-weekly-downloads sort keys, so the DSH Discover page can filter by label and sort by downloads or stars; the generator refuses to advertise a version that is not published yet.
 - **0.9.1**: a **Root temp guard** card under Plugins → "Built-in plugin configuration"; desktop profiles that insert the plugin by absolute path get the settings page too; Plugin Manager display metadata (icon plus English/Chinese title and description); an npm publish whitelist and a root `.npmignore`.
 - **0.9.0**: Host Config schema plus a 13-field graphical settings page; saves apply live through the root-`.volatile()` schema, no restart.
 - **0.8.0**: concurrent-turn quarantine deferral, pending retries, shell inline operands, and `apply_patch` parser parity.
@@ -262,6 +263,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.9.2` | Market index installs from npm and declares a category, labels and the GitHub-stars / npm-weekly-downloads sort keys; the generator refuses unpublished versions; the publish workflow supports OIDC trusted publishing and skips an already-published version; docs now say npm is live |
 | `0.9.1` | `plugins.item` settings card so absolute-path desktop profiles get the page; Plugin Manager display metadata (top-level `icon` + `locale/*.json`); publish whitelist and root `.npmignore`; `mode: warn` audit lines now read `would-deny`; `denyNamePatterns` warns and falls back when it is not an array; docs cover both entry points and the display metadata |
 | `0.9.0` | Host `Config` schema (root `.volatile()`) + Web graphical settings page; vendored schemastery/cosmokit; live saves |
 | `0.8.0` | Concurrent-turn quarantine deferral, pending retries, shell inline operands, `apply_patch` parser parity |

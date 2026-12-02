@@ -14,6 +14,7 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 
 ## 版本亮点
 
+- **0.9.2**：插件市场索引改为从 **npm** 安装，并声明分类 `dev`、标签（workspace / hygiene / settings）与排序键（GitHub 星标 / npm 周下载量）——DSH「发现」页可按标签筛选、按下载量或星标排序；索引生成器拒绝写入尚未发布的版本。
 - **0.9.1**：插件页「内置插件配置」新增 **根目录临时文件守卫** 卡片；按绝对路径手动插入的桌面 profile 也能打开图形化设置页；新增 Plugin Manager 显示元数据（图标 + 中英文标题/描述），并补齐 npm 打包白名单与根 `.npmignore`。
 - **0.9.0**：新增 Host Config schema 与图形化设置页（13 项配置）；保存通过 `.volatile()` 配置实时生效，无需重启。
 - **0.8.0**：并发会话清扫延迟、pending 重试、shell 内联参数、`apply_patch` 解析对齐等工作管线修复。
@@ -260,6 +261,7 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 
 | 版本 | 主要内容 |
 | --- | --- |
+| `0.9.2` | 市场索引改用 npm 源，并声明分类、标签与排序键（GitHub 星标、npm 周下载量）；索引生成器拒绝广告未发布版本；发布工作流支持 OIDC 可信发布并对已发布版本自动跳过；文档更新为 npm 已发布 |
 | `0.9.1` | 新增 `plugins.item` 设置卡片，绝对路径手动插入的桌面 profile 也能打开设置页；新增 Plugin Manager 显示元数据（顶层 `icon` + `locale/*.json`）；补齐打包白名单与根 `.npmignore`；`mode: warn` 审计文案改为 `would-deny`；`denyNamePatterns` 非数组时告警并回退默认；文档补充双入口与显示元数据说明 |
 | `0.9.0` | Host `Config` schema（根 `.volatile()`）+ Web 图形化设置页；内置 vendored schemastery/cosmokit；实时保存 |
 | `0.8.0` | 并发会话清扫延迟、pending 重试、shell 内联参数、`apply_patch` 解析对齐 |
