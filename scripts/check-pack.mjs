@@ -81,6 +81,31 @@ function npmCliPath() {
   return existsSync(beside) ? beside : undefined
 }
 
+/** One-line excerpt of a command's output, for error messages. */
+function snippet(text) {
+  return String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300)
+}
+
+/**
+ * The JSON document inside a command's stdout. npm has printed the pack result
+ * as `[{...}]` (npm 11) and as `{"<package name>": {...}}` (npm 12), and may
+ * prefix notices, so take the outermost JSON value instead of parsing blindly.
+ * @param {string} stdout
+ * @returns {unknown}
+ */
+function jsonPayload(stdout) {
+  const text = String(stdout ?? '')
+  const start = text.search(/[[{]/)
+  const end = Math.max(text.lastIndexOf(']'), text.lastIndexOf('}'))
+  if (start === -1 || end <= start) {
+    throw new Error(`npm pack --json printed no JSON (stdout: ${snippet(text)})`)
+  }
+  return JSON.parse(text.slice(start, end + 1))
+}
+
 /**
  * The real packed file list, straight from npm.
  * @returns {string[]} tarball-relative paths, `/`-separated.
@@ -97,13 +122,16 @@ function packedFiles() {
 
   if (result.error) throw result.error
   if (result.status !== 0) {
-    const detail = String(result.stderr ?? result.stdout ?? '').trim().split('\n').slice(-3).join(' ')
-    throw new Error(`npm pack exited with ${result.status}: ${detail.slice(0, 400)}`)
+    throw new Error(`npm pack exited with ${result.status}: ${snippet(result.stderr ?? result.stdout)}`)
   }
 
-  const parsed = JSON.parse(result.stdout)
-  const entry = Array.isArray(parsed) ? parsed[0] : parsed
-  if (!Array.isArray(entry?.files)) throw new Error('npm pack --json returned no file list')
+  const parsed = jsonPayload(result.stdout)
+  // npm 11: an array of results. npm 12: an object keyed by package name.
+  const entries = Array.isArray(parsed) ? parsed : Object.values(parsed ?? {})
+  const entry = entries.find(candidate => Array.isArray(candidate?.files))
+  if (entry === undefined) {
+    throw new Error(`npm pack --json returned no file list (stdout: ${snippet(result.stdout)})`)
+  }
   return entry.files.map(item => String(item.path).replace(/\\/g, '/'))
 }
 

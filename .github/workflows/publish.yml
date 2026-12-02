@@ -37,10 +37,11 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      # The npm bundled with Node 22 is older than the 11.5.1 that trusted
-      # publishing (OIDC) needs, so the CLI is upgraded before publishing.
-      - name: Use the latest npm
-        run: npm install --global npm@latest
+      # npm 11.5.1+ is what trusted publishing (OIDC) needs. The major is pinned
+      # deliberately: npm 12 changed the `pack --dry-run --json` shape, and a
+      # runner that silently jumps majors is a poor place to discover that.
+      - name: Use npm 11
+        run: npm install --global npm@11
       - name: Release gate (tests + packed file list)
         run: npm run verify
       - name: Check the tag matches package.json
