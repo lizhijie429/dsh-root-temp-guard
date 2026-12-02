@@ -46,7 +46,13 @@ function git(...args) {
 
 /** GET JSON with a timeout; throws on a non-2xx response or unparsable body. */
 async function fetchJson(url, { timeoutMs = 15000, headers = {} } = {}) {
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) })
+  const response = await fetch(url, {
+    // The registry sits behind a CDN that can keep serving the previous
+    // packument for several minutes after a publish, so never take a cached one.
+    cache: 'no-store',
+    headers: { 'cache-control': 'no-cache', ...headers },
+    signal: AbortSignal.timeout(timeoutMs),
+  })
   if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${url}`)
   return response.json()
 }
@@ -89,8 +95,9 @@ if (manifest.dsh?.bundle?.patch === undefined) {
 }
 
 // Published versions come from the registry: only non-deprecated versions that
-// declare the bundle are installable, and each carries its own DSH range.
-const packument = await fetchJson(`${REGISTRY}/${manifest.name.replace('/', '%2f')}`)
+// declare the bundle are installable, and each carries its own DSH range. The
+// timestamp parameter busts the CDN entry a fresh publish would otherwise hide.
+const packument = await fetchJson(`${REGISTRY}/${manifest.name.replace('/', '%2f')}?ts=${Date.now()}`)
 const published = Object.entries(packument.versions ?? {})
   .filter(([, value]) => value?.dsh?.bundle?.patch !== undefined && value.deprecated === undefined)
   .map(([version, value]) => {
