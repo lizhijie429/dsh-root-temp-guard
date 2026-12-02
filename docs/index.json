@@ -43,11 +43,11 @@
       "versions": [
         {
           "version": "0.9.1",
-          "publishTimestamp": 1794843421,
+          "publishTimestamp": 1796224062,
           "source": {
             "type": "git",
             "url": "https://github.com/lizhijie429/dsh-root-temp-guard",
-            "commit": "2b638843441332ce118da77fd68cf534822ac12d"
+            "commit": "cfdfced66a554cc0648e3f551973199a38fec54b"
           },
           "engines": {
             "dsh": ">=0.2.1-0 <0.3.0"
