@@ -231,15 +231,16 @@ In `mode: warn` the same lines start with `would-deny` (logged, not blocked); th
 With a clean working tree, in this order:
 
 ```powershell
-npm run verify                                    # 1) gate: tests + real packed file list
-npm run market:index                              # 2) pin docs/index.json to the current HEAD
+npm run verify                                     # 1) gate: tests + real packed file list
+npm publish                                        # 2) publish first: the index only lists published versions
+npm run market:index                               # 3) rebuild it from the npm versions, times and metrics
 git add docs && git commit -m "chore: refresh market index"
-git tag v<version> && git push origin main --tags  # 3) tag; must equal the package.json version
+git tag v<version> && git push origin main --tags   # 4) tag; must equal the package.json version
 ```
 
 - **`npm run pack:check`** (`scripts/check-pack.mjs`) does not restate the `files` whitelist; it asks npm for the real list (`npm pack --dry-run --json`) and asserts three things: every runtime file is present (`index.mjs`, `cordis.patch.yml`, `lib/client.js`, both locale files, the icon, the vendored schemastery/cosmokit copies, README/LICENSE); nothing dev-only or repository-local is published (`state/`, `docs/`, `test/`, `scripts/`, `.github/`, dotfiles, `*.log`, `*.tgz`); and no `files` entry has gone stale by matching nothing.
 - **`prepublishOnly`** is `npm run verify`, so `npm publish` cannot ship an untested tarball or a leaked file without anyone remembering to check. Locally the token comes from `~/.npmrc`.
-- **CI publishing**: pushing a `v*` tag runs `.github/workflows/publish.yml`, which first checks that the tag equals the `package.json` version and then publishes with `--provenance --access public`. Authentication is either **Trusted Publishing** on npmjs.com (recommended, no secret) or a granular token in the `NPM_TOKEN` secret with the matching comment in the workflow uncommented.
+- **CI publishing**: pushing a `v*` tag runs `.github/workflows/publish.yml`, which first checks that the tag equals the `package.json` version and then publishes with `--provenance --access public`. Authentication is either **Trusted Publishing** on npmjs.com (recommended, no secret) or a granular token in the `NPM_TOKEN` secret with the matching comment in the workflow uncommented. A version that is already on npm is skipped instead of re-published; a local `npm publish` needs the account's one-time password.
 - This repository deliberately has **no** `.npmrc`: it is gitignored so a publish token cannot be committed to a public repository.
 
 ## Plugin market and community listings
@@ -247,8 +248,9 @@ git tag v<version> && git push origin main --tags  # 3) tag; must equal the pack
 - **Project page (GitHub Pages)**: <https://lizhijie429.github.io/dsh-root-temp-guard/> — the four layers, the graphical settings page, and both installation modes on one page
 - **DSH plugin-market index (format 1)**: <https://lizhijie429.github.io/dsh-root-temp-guard/index.json>
   - Subscribe in DSH: **Plugins → Experimental plugins → enable "Custom plugin market" → "Discover" → "Add index source"**, then paste the URL
-  - Regenerate: `npm run market:index` (pins the current `HEAD` commit and timestamp, and copies the icon into `docs/icons/`); committing `docs/` refreshes Pages automatically
-  - The index is validated with the official `@deepseek-ai/dsh-plugin-market-index` (`parseMarketIndex` + `marketInstallTarget`)
+  - The index installs from **npm**: it lists every published, non-deprecated version that declares `dsh.bundle`, with that version's real publish time and `engines.dsh`; it also declares the `dev` category, the workspace / hygiene / settings labels and the `github_stars` + `npm_weekly_downloads` sort keys (a metric that cannot be read is omitted, as the format defines)
+  - Regenerate: **`npm publish` first, then** `npm run market:index` — the script refuses to advertise a version the registry does not serve, and copies the icon into `docs/icons/`; committing `docs/` refreshes Pages automatically
+  - The index is validated with the official `@deepseek-ai/dsh-plugin-market-index@0.2.2-rc.5` (`parseMarketIndex` + `marketInstallTarget`)
 - **awesome-dsh-plugin**: listed as `data/plugins/lizhijie429__dsh-root-temp-guard.yml` ([PR #11726](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/11726), merged)
 - **DSH Plugin Hub**: <https://dshpluginhub.ai/zh/plugins/dsh-root-temp-guard> (third-party directory, auto-listed from GitHub)
 - **DSH Hub**: <https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard> (third-party directory, synced from the repo/README)

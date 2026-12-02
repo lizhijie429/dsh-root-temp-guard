@@ -1,7 +1,7 @@
 name: publish
 
 # Publishing needs authentication, configured once for the package on npmjs.com:
-#   * Trusted Publishing (recommended — no secret): package → Settings →
+#   * Trusted Publishing (recommended — no secret, no OTP): package → Settings →
 #     Trusted Publisher → GitHub Actions, repository `lizhijie429/dsh-root-temp-guard`,
 #     workflow `publish.yml`. The OIDC token granted below then authenticates the run.
 #   * or a granular access token with publish rights stored as the NPM_TOKEN
@@ -9,7 +9,10 @@ name: publish
 #
 # The tag is authoritative: `package.json` version must equal the tag without its
 # leading `v`, and the release gate (tests + real packed file list) must pass.
-# The plugin-market index (`docs/index.json`) is generated before the tag, by
+# A version that is already on npm is skipped rather than re-published, so a tag
+# pushed after a local `npm publish` still ends green.
+#
+# The plugin-market index (`docs/index.json`) is generated after publishing, by
 # `npm run market:index`, and is not part of this workflow.
 
 on:
@@ -34,6 +37,10 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      # The npm bundled with Node 22 is older than the 11.5.1 that trusted
+      # publishing (OIDC) needs, so the CLI is upgraded before publishing.
+      - name: Use the latest npm
+        run: npm install --global npm@latest
       - name: Release gate (tests + packed file list)
         run: npm run verify
       - name: Check the tag matches package.json
@@ -41,5 +48,19 @@ jobs:
         shell: bash
         run: |
           node -e "const p = JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')); const tag = process.env.GITHUB_REF_NAME.replace(/^v/, ''); if (tag !== p.version) { console.error('tag ' + tag + ' does not match package.json ' + p.version); process.exit(1) } console.log('tag ' + tag + ' matches package.json')"
+      - name: Check whether this version is already on npm
+        id: published
+        shell: bash
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already published; skipping the publish step"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$name@$version is not published yet"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish to npm
+        if: steps.published.outputs.skip != 'true'
         run: npm publish --provenance --access public

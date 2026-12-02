@@ -157,7 +157,7 @@ test('bundle patch declares a single insert row with plugin defaults', () => {
   assert.match(patch, /quarantine:\s*strict/)
 })
 
-test('docs/index.json is a valid format-1 market index for this package', () => {
+test('docs/index.json is a valid format-1 market index that installs from npm', () => {
   const pkg = JSON.parse(readFileSync(`${ROOT}/package.json`, 'utf8'))
   const index = JSON.parse(readFileSync(`${ROOT}/docs/index.json`, 'utf8'))
   assert.equal(index.format, 1)
@@ -165,10 +165,38 @@ test('docs/index.json is a valid format-1 market index for this package', () => 
   assert.ok(plugin, 'index must list this package')
   assert.equal(plugin['dist-tags'].latest, pkg.version)
   assert.equal(plugin.versions.length >= 1, true)
-  assert.match(plugin.versions[0].source.commit, /^[0-9a-f]{40}$/)
-  assert.equal(plugin.versions[0].engines.dsh, pkg.engines.dsh)
+  for (const version of plugin.versions) {
+    assert.equal(version.source.type, 'npm', 'the market installs from npm')
+    assert.equal(Number.isInteger(version.publishTimestamp) && version.publishTimestamp > 0, true)
+    assert.equal(version.engines.dsh, pkg.engines.dsh)
+  }
+  assert.equal(
+    plugin.versions.some(version => version.version === pkg.version),
+    true,
+    'the manifest version must be listed',
+  )
+
+  // Display metadata drives the Discover page's category buttons, label menu and sort menu.
+  assert.equal(Object.hasOwn(index.metadata.categories, plugin.metadata.category), true)
+  for (const label of plugin.metadata.labels) {
+    assert.equal(Object.hasOwn(index.metadata.labels, label), true, `undeclared label ${label}`)
+  }
+  for (const key of Object.keys(plugin.metadata.sortKeys ?? {})) {
+    assert.equal(Object.hasOwn(index.metadata.sortKeys, key), true, `undeclared sort key ${key}`)
+  }
+  assert.equal(Object.hasOwn(plugin.metadata.sortKeys ?? {}, 'npm_weekly_downloads'), true)
+
   assert.equal(plugin.icon, 'icons/root-temp-guard.png')
   assert.equal(readFileSync(`${ROOT}/docs/${plugin.icon}`).length > 0, true)
+})
+
+test('the market index generator refuses to advertise an unpublished version', () => {
+  const script = readFileSync(`${ROOT}/scripts/update-market-index.mjs`, 'utf8')
+  assert.match(script, /registry\.npmjs\.org/)
+  assert.match(script, /is not published on npm/)
+  assert.match(script, /MARKET_INDEX_ALLOW_UNPUBLISHED/)
+  assert.match(script, /npm_weekly_downloads/)
+  assert.match(script, /github_stars/)
 })
 
 test('bilingual READMEs exist and link to each other', () => {

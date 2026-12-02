@@ -8,6 +8,52 @@
     "en": "Bundles published by lizhijie429 for DeepSeek Harness.",
     "zh": "lizhijie429 发布给 DeepSeek Harness 使用的组合包。"
   },
+  "metadata": {
+    "categories": {
+      "dev": {
+        "title": {
+          "en": "Development",
+          "zh": "开发工具"
+        }
+      }
+    },
+    "labels": {
+      "workspace": {
+        "title": {
+          "en": "Workspace",
+          "zh": "工作区"
+        }
+      },
+      "hygiene": {
+        "title": {
+          "en": "Hygiene",
+          "zh": "代码卫生"
+        }
+      },
+      "settings": {
+        "title": {
+          "en": "Settings UI",
+          "zh": "设置界面"
+        }
+      }
+    },
+    "sortKeys": {
+      "github_stars": {
+        "title": {
+          "en": "GitHub stars",
+          "zh": "GitHub 星标"
+        },
+        "order": "desc"
+      },
+      "npm_weekly_downloads": {
+        "title": {
+          "en": "npm weekly downloads",
+          "zh": "npm 周下载量"
+        },
+        "order": "desc"
+      }
+    }
+  },
   "plugins": [
     {
       "name": "dsh-root-temp-guard",
@@ -35,7 +81,17 @@
           "temporary-files",
           "settings",
           "configuration"
-        ]
+        ],
+        "category": "dev",
+        "labels": [
+          "workspace",
+          "hygiene",
+          "settings"
+        ],
+        "sortKeys": {
+          "npm_weekly_downloads": 105,
+          "github_stars": 1
+        }
       },
       "dist-tags": {
         "latest": "0.9.1"
@@ -43,11 +99,9 @@
       "versions": [
         {
           "version": "0.9.1",
-          "publishTimestamp": 1796224062,
+          "publishTimestamp": 1794843667,
           "source": {
-            "type": "git",
-            "url": "https://github.com/lizhijie429/dsh-root-temp-guard",
-            "commit": "cfdfced66a554cc0648e3f551973199a38fec54b"
+            "type": "npm"
           },
           "engines": {
             "dsh": ">=0.2.1-0 <0.3.0"
