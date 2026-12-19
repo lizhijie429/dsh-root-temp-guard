@@ -20,7 +20,6 @@ const TEXT_FILES = [
   'lib/quarantine.mjs',
   'lib/config.mjs',
   'lib/client.js',
-  'lib/update.mjs',
   'vendor/README.md',
   'locale/en.json',
   'locale/zh.json',
@@ -45,7 +44,6 @@ const TEXT_FILES = [
   'test/config.test.mjs',
   'test/client.test.mjs',
   'test/manifest.test.mjs',
-  'test/update.test.mjs',
 ]
 
 test('package.json parses as strict JSON (no BOM)', () => {

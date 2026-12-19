@@ -235,31 +235,6 @@ test('lifecycle: registers through ctx.effect and disposes the guard with the pl
   assert.equal(events.filter(name => name === 'unregistered').length, 1)
 })
 
-test('an update-wiring failure cannot stop the guard from mounting', () => {
-  const logFile = path.join(tmpdir(), `root-temp-guard-wiring-${process.pid}-${Date.now()}.log`)
-  const captured = {}
-  const ctx = {
-    tools: {
-      guard(guard) {
-        captured.guard = guard
-        return () => {}
-      },
-    },
-    get: () => undefined,
-    on: () => {},
-    effect(execute) {
-      execute()
-    },
-    inject() {
-      throw new Error('webServer unavailable')
-    },
-  }
-  apply(ctx, { logFile })
-  assert.equal(typeof captured.guard, 'function')
-  assert.match(readFileSync(logFile, 'utf8'), /update\.route-failed/)
-  rmSync(logFile, { force: true })
-})
-
 test('enabled:false makes every gate allow (live config, no remount needed)', () => {
   const { guard, listeners } = mount({ config: { enabled: false } })
   assert.equal(typeof guard, 'function')

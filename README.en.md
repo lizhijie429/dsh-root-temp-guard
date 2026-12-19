@@ -14,7 +14,8 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 ## What's new
 
-- **0.11.0**: rebuilt the settings page around the task-notifier structure — the 15 options now live in six titled cards (basics, temp directory, deny rules, tool coverage, sweep, advanced) with a one-line hint each and a two-column field grid; values are validated per field before saving (single-segment directory names, compilable regexes, an absolute pinned root, whitespace-free tool names) with inline accessible errors; the footer shows an unsaved-change count and a Discard changes action, and save/reset outcomes are stated explicitly; styling now uses DSH 0.3's published `--dsw-alias-*` theme tokens (the old `--dsw-color-*` names do not exist in 0.3 and forced light colors in dark mode), and the Plugins row page no longer repeats the host's title and description. It also fixes the post-update re-check dropping the Restart DSH / Rollback buttons. Configuration fields, defaults and the save mechanism are unchanged.
+- **0.12.0**: removed the settings-page **Plugin update** panel and the `/root-temp-guard/update` route (including the DSH Market update API calls); update the plugin from the Plugins page or with `npm`. Configuration fields, defaults and enforcement are unchanged.
+- **0.11.0**: rebuilt the settings page around the task-notifier structure — the 15 options now live in six titled cards (basics, temp directory, deny rules, tool coverage, sweep, advanced) with a one-line hint each and a two-column field grid; values are validated per field before saving (single-segment directory names, compilable regexes, an absolute pinned root, whitespace-free tool names) with inline accessible errors; the footer shows an unsaved-change count and a Discard changes action, and save/reset outcomes are stated explicitly; styling now uses DSH 0.3's published `--dsw-alias-*` theme tokens (the old `--dsw-color-*` names do not exist in 0.3 and forced light colors in dark mode), and the Plugins row page no longer repeats the host's title and description. Configuration fields, defaults and the save mechanism are unchanged.
 - **0.10.1**: the UI display name drops “manager” and becomes **“Temp file”**. `ensureGitignore` no longer requires the workspace to be inside a Git repository: a non-Git directory also gets the root `.gitignore`, ready for a later `git init`. The package name, row id, configuration fields and other behavior are unchanged.
 - **0.10.0**: the UI display name is shortened from “Root temp guard” to **“Temp file manager”** (the package name, row id and settings namespace are unchanged, so upgrading needs no migration). **Automatic temp-directory setup**: on `turn/start` (and whenever a call is denied) the plugin checks the workspace root, creates the unified temp directory when missing, and adds `/<tmpDir>/` to the workspace-root `.gitignore` when no equivalent rule is present (non-Git directories are skipped); the `ensureTmpDir` / `ensureGitignore` toggles default to on and can be disabled on the settings page. Preparation is fail-open and logs only `prepare.*` lines; a pinned `workspaceRoot` is prepared at mount.
 - **0.9.4**: the state directory moved out of the package — the debug log now defaults to the user-level `~/.dsh/root-temp-guard/root-temp-guard.log` (`$DSH_HOME` moves the root), so `npm`/`pnpm` updates no longer drop it; the install docs are now **npm-only**, the desktop app installs and updates from the Plugins page, and the absolute-path mount is demoted to local debugging with a “migrating from the old absolute-path install” note (the leftover row shadows the bundle row and makes updates fail at the enable step).
@@ -36,7 +37,7 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 All four layers are fail-open: internal errors allow the call and are logged, so they never wedge the tool pipeline.
 
-**Compatibility**: verified on this machine against DSH `0.3.0-rc.4` for the Host four-layer enforcement (including the `fs/write-intent` realpath decision), the settings-page registration and the update route, and still supports 0.2.x. `engines.dsh` is `>=0.2.1-0 <0.4.0-0`: it accepts every 0.2.x / 0.3.x release and prerelease and refuses 0.4.0 (0.4.0 prereleases included). The 0.2.2 `apply_patch` tool is covered automatically, and older versions without that tool are unaffected. The host runtime requires Node.js `^24.22.3 || >=26.13.1` (the same `engines` as DSH 0.3; `engines.node` and CI declare it).
+**Compatibility**: verified on this machine against DSH `0.3.0-rc.4` for the Host four-layer enforcement (including the `fs/write-intent` realpath decision), the settings-page registration, and still supports 0.2.x. `engines.dsh` is `>=0.2.1-0 <0.4.0-0`: it accepts every 0.2.x / 0.3.x release and prerelease and refuses 0.4.0 (0.4.0 prereleases included). The 0.2.2 `apply_patch` tool is covered automatically, and older versions without that tool are unaffected. The host runtime requires Node.js `^24.22.3 || >=26.13.1` (the same `engines` as DSH 0.3; `engines.node` and CI declare it).
 
 ## Generality
 
@@ -218,20 +219,6 @@ The desktop app's embedded Web UI works the same way.
 
 > The browser half is a hand-written bundle (`lib/client.js`, DSH `__ModuleLoader__` format, no build step); `dsh.client.platform` is `web` only, so pure CLI hosts never load it.
 
-## Update check and online update
-
-The settings page starts with a **Plugin update** panel. It checks once when the page opens (the Host caches the answer for three minutes) and the Check button forces a fresh look; an Update button appears when a newer release is reachable.
-
-- **Git checkout** (inserted by absolute path and the plugin directory is a Git work tree): the check runs `git fetch` and reports the branch, the commits behind the upstream, and whether the work tree is clean. Updating runs `git pull --ff-only`. **A dirty work tree refuses the update** — nothing is stashed or overwritten — so local edits are never swallowed. Restart DSH afterwards (Node caches ES modules); the page says so.
-- **Bundle install** (npm / profile dependency): the preferred path is **DSH Market's public update API v1** (`/dsh-market/api/v1`, enabled only after capability detection) — it verifies the version pnpm actually placed on disk, waits out the registry release age, keeps a rollback point, and reports `restartRequired` / `refreshRequired`; the page polls `operations` for progress, uses the Market's `drain` policy when sessions are busy, offers **Roll back this update** when the Market reports a recovery point, and **Restart DSH** only when `restart.supported` is true (a Desktop-managed host owns restart itself and hides it). Without the Market (or with an incompatible API) it falls back to `pluginManager.listVersions` + `updateBundle` (that fallback now reports a real `failed` / `cancelled` outcome instead of claiming a restart is needed); the field shapes were cross-checked against dshmarket 1.88.3's `UPDATE-API-V1.md` and implementation. This path exists only when **the running code IS the profile's `node_modules/<package>`**, so an absolute-path row is never mistaken for the npm dependency.
-- **Directory install** (neither Git nor a bundle): it only reports the newest npm release; update manually.
-
-Every network and Git call is bounded (registry 6s, `git fetch` 20s, `git pull` 90s); failures only add `update.*` lines to `~/.dsh/root-temp-guard/root-temp-guard.log` and show a short reason in the page, never blocking it.
-
-**Security boundary**: the route `/root-temp-guard/update` registers only when the Host `webServer` binds a **loopback** address. Both GET and POST require the Peer the WebServer admitted (`auth: 'required'`); POST additionally requires the intent header `x-root-temp-guard-update: 1` and a same-origin (or Desktop `dsh-app:`) Origin, and concurrent updates are refused. The feature adds no Config field. The npm bundle path calls DSH Market's same-origin API directly and relies on the Market's own browser login (cookie) and origin checks; this plugin holds no extra credential and adds no authentication channel.
-
-> The Host half registers this route when it mounts. After upgrading to a version with this feature, **restart DSH once** (Node caches loaded ES modules, so reloading the plugin row is not enough); until then the page reports that online update is unavailable.
-
 ## Display metadata in the Plugin Manager
 
 The package ships display metadata that the Plugin Manager and the plugin details page read **without activating the bundle**:
@@ -245,8 +232,8 @@ The package ships display metadata that the Plugin Manager and the plugin detail
 
 ```powershell
 cd <repository checkout>
-npm test                        # 120 cases, including real-filesystem quarantine/prepare, Config schema, client bundle, display metadata, release gate and promotion-asset tests
-npm run pack:check              # ask npm for the real packed list: 23 files, including cordis.patch.yml and locale/, excluding test/, docs/, state/
+npm test                        # 109 cases, including real-filesystem quarantine/prepare, Config schema, client bundle, display metadata, release gate and promotion-asset tests
+npm run pack:check              # ask npm for the real packed list: 22 files, including cordis.patch.yml and locale/, excluding test/, docs/, state/
 npm run verify                  # both of the above; `npm publish` runs it through prepublishOnly
 Get-Content "$env:USERPROFILE\.dsh\root-temp-guard\root-temp-guard.log"
 ```
@@ -294,12 +281,13 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 - **DSH Hub**: <https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard> (third-party directory, synced from the repo/README)
 - **deepseekplugin.org**: auto-listed in the community directory at <https://deepseekplugin.org/plugins/submitted?slug=lizhijie429-2f-dsh-2d-root-2d-temp-2d-guard>; submission form: <https://deepseekplugin.org/submit>
 - **npm**: <https://www.npmjs.com/package/dsh-root-temp-guard> — published; `dsh plugin --profile web add dsh-root-temp-guard` works directly.
-- **Publish whitelist**: `files` in `package.json` decides what ships (currently 23 runtime files; `npm run pack:check` lists them); the root `.npmignore` is the backstop and takes over if `files` is removed or loosened.
+- **Publish whitelist**: `files` in `package.json` decides what ships (currently 22 runtime files; `npm run pack:check` lists them); the root `.npmignore` is the backstop and takes over if `files` is removed or loosened.
 
 ## Changelog
 
 | Version | Highlights |
 | --- | --- |
+| `0.12.0` | Removed the settings-page **Plugin update** panel and the `/root-temp-guard/update` route (including the DSH Market check/update/rollback/restart calls) with their copy and styles; update the plugin from the Plugins page or with `npm`; guards, sweep, temp-directory setup and configuration are unchanged |
 | `0.11.0` | Settings page rebuilt in the task-notifier structure: six titled cards with hints and a two-column grid, per-field validation, an unsaved-change count, Discard changes, and clearer save/reset feedback; styling moved to `--dsw-alias-*` theme tokens (fixing dark mode and duplicate row-page titles); a post-update re-check no longer drops the Restart / Rollback buttons |
 | `0.10.1` | UI display name drops “manager”, changing from “Temp file manager” to “Temp file”; `ensureGitignore` also writes the root `.gitignore` for non-Git workspaces; package name, row id and other behavior are unchanged |
 | `0.10.0` | UI display name shortened to “Temp file manager”; automatic temp-directory setup: `ensureTmpDir`/`ensureGitignore` default to on and create `tmp/` plus a `/<tmpDir>/` entry in the repository-root `.gitignore` at turn start, on a denial and for a pinned root; preparation is fail-open, deduplicated and silent when it changes nothing |
@@ -321,7 +309,6 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 - **Direct filesystem calls inside PTC `run_code` programs**: nested **tool** calls go through the same policy pipeline (guarded), but code that calls `fs` directly (e.g. `require('fs').mkdirSync`) bypasses `ctx.tools`/`ctx.fs` and is only covered by the sweep/sandbox.
 - **Agentless calls are not checked**: without a session there is no workspace context, so the guard allows the call (fail-open).
 - **Remote execution hosts (`exec-host`) are outside its scope**: since DSH 0.3 a tool call can target a remote execution host, where both the workspace root and the `fs/*-intent` targets are remote paths; comparing them with the local root makes the guard treat them as outside the workspace and allow the call (fail-open). The host's own sandbox/workspace policy owns those files.
-- **Online update has preconditions**: the Git mode needs a Git checkout with an upstream and a clean work tree; the npm bundle mode prefers DSH Market (falling back to the plugin manager) and requires the running code to be the profile's installed copy; a directory install can only check. The update writes files on disk, so the already-loaded modules still need a restart (Git / bundle) or an HMR reload.
 - **The graphical settings page only exists in the Web client**: the entries are Settings → Temp file (`settings.section`, also for absolute-path inserts) and an installed package's row configuration (`plugins.row.config`); headless / ACP profiles have no browser half, so they neither show the page nor load `lib/client.js` — edit `cordis.patch.yml` there. The page also needs DSH's settings/config-editor services (the 0.2.2 base bundle and later provide them).
 - **The workspace root follows the session directory**: after `enter_worktree` / SDK `setWorkingDirectory` moves a session to another checkout, the guard protects the NEW checkout's root (the sandbox boundary owns the original project); a move into a subdirectory of the original directory widens the boundary back to it. Pin `workspaceRoot` when a deployment needs one fixed root.
 - **The Config schema is intentionally permissive**: root `.volatile()` plus `any` fields keep legacy configs loadable and make every field editable by the page; invalid values are still reported by `normalizeConfig` at runtime and fall back to defaults, so a bad value may save but behave as the fallback.

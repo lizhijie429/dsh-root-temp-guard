@@ -14,7 +14,8 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 
 ## 版本亮点
 
-- **0.11.0**：设置页按「任务通知」的结构重做——15 项配置分入 6 张分组卡片（基本、临时目录、拦截规则、工具覆盖、清扫、高级），每张卡片带一句说明，字段按两列排布；保存前逐字段校验（目录名必须是单层目录、正则必须可编译、固定根目录必须是绝对路径、工具名不能含空白），错误就地标红并带无障碍描述；底部显示未保存修改数，并新增「放弃修改」，保存成功 / 失败 / 恢复默认都有明确提示；样式改用 DSH 0.3 发布的 `--dsw-alias-*` 主题令牌（旧的 `--dsw-color-*` 在 0.3 中不存在，深色模式会退回浅色），插件行配置页也不再重复宿主已显示的标题与描述。顺带修复更新完成后重新检查会丢掉「重启 DSH / 回滚」按钮的问题。配置项、默认值与保存机制不变。
+- **0.12.0**：移除设置页的「插件更新」面板与 `/root-temp-guard/update` 路由（含对 DSH Market 更新 API 的调用）；更新插件请使用插件页或 `npm`。其余配置项、默认值与拦截行为不变。
+- **0.11.0**：设置页按「任务通知」的结构重做——15 项配置分入 6 张分组卡片（基本、临时目录、拦截规则、工具覆盖、清扫、高级），每张卡片带一句说明，字段按两列排布；保存前逐字段校验（目录名必须是单层目录、正则必须可编译、固定根目录必须是绝对路径、工具名不能含空白），错误就地标红并带无障碍描述；底部显示未保存修改数，并新增「放弃修改」，保存成功 / 失败 / 恢复默认都有明确提示；样式改用 DSH 0.3 发布的 `--dsw-alias-*` 主题令牌（旧的 `--dsw-color-*` 在 0.3 中不存在，深色模式会退回浅色），插件行配置页也不再重复宿主已显示的标题与描述。配置项、默认值与保存机制不变。
 - **0.10.1**：界面显示名再去掉「管理」，改为 **「临时文件」**（英文 `Temp file`）。`ensureGitignore` 不再要求工作区已经是 Git 仓库：非 Git 目录也会写入根 `.gitignore`，之后 `git init` 即可生效。包名、行 id、配置项与其余行为不变。
 - **0.10.0**：界面显示名由「根目录临时文件守卫」缩短为 **「临时文件管理」**（英文 `Temp file manager`；包名、行 id、设置命名空间均不变，升级无需迁移）。新增**临时目录自动准备**：`turn/start`（以及任意一次拦截发生时）检查工作区根目录，缺少统一临时目录就创建，并在工作区根目录的 `.gitignore` 中补上 `/<tmpDir>/`（已有等价规则不重复写、非 Git 目录跳过）；两个开关 `ensureTmpDir`、`ensureGitignore` 默认开启，可在设置页关闭。准备过程 fail-open，只记录 `prepare.*` 日志；配置了固定 `workspaceRoot` 时挂载即准备。
 - **0.9.4**：状态目录移出安装包——调试日志改到用户级 `~/.dsh/root-temp-guard/root-temp-guard.log`（设置 `$DSH_HOME` 时随根目录变化），`npm`/`pnpm` 更新不再清掉日志；安装文档改为 **npm 唯一来源**，桌面端用插件页安装/更新，绝对路径挂载降级为仅本地调试，并补充“从旧版绝对路径安装迁移”的排障说明（旧行会覆盖 bundle 行，使更新停在启用阶段）。
@@ -36,7 +37,7 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 
 四层都 fail-open：插件内部异常一律放行并写日志，不会卡死工具调用。
 
-**兼容性**：已在本机 DSH `0.3.0-rc.4` 上验证 Host 四层拦截（含 `fs/write-intent` 的 realpath 判定）、设置页注册与更新路由，同时仍支持 0.2.x。`engines.dsh` 为 `>=0.2.1-0 <0.4.0-0`：接受 0.2.x / 0.3.x 及其预发布，拒绝 0.4.0（含 0.4.0 预发布）。0.2.2 新增的 `apply_patch` 工具自动纳入覆盖，0.2.1 及更早版本缺少该工具时不受影响。宿主运行时要求 Node.js `^24.22.3 || >=26.13.1`（与 DSH 0.3 的 engines 一致，`engines.node` 与 CI 同步声明）。
+**兼容性**：已在本机 DSH `0.3.0-rc.4` 上验证 Host 四层拦截（含 `fs/write-intent` 的 realpath 判定）、设置页注册，同时仍支持 0.2.x。`engines.dsh` 为 `>=0.2.1-0 <0.4.0-0`：接受 0.2.x / 0.3.x 及其预发布，拒绝 0.4.0（含 0.4.0 预发布）。0.2.2 新增的 `apply_patch` 工具自动纳入覆盖，0.2.1 及更早版本缺少该工具时不受影响。宿主运行时要求 Node.js `^24.22.3 || >=26.13.1`（与 DSH 0.3 的 engines 一致，`engines.node` 与 CI 同步声明）。
 
 ## 通用性
 
@@ -216,20 +217,6 @@ dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 
 > 浏览器半侧是手写 bundle（`lib/client.js`，遵循 DSH `__ModuleLoader__` 格式，无需构建步骤）；`dsh.client.platform` 仅声明 `web`，纯 CLI 宿主不会加载它。
 
-## 更新检查与在线更新
-
-设置页顶部新增「插件更新」面板：打开页面时自动检查一次（Host 侧缓存 3 分钟），也可点「检查更新」强制刷新；发现新版本时出现「立即更新」。
-
-- **Git 检出安装**（按绝对路径插入，且插件目录是 Git 检出）：检查执行 `git fetch`，显示分支、落后提交数与工作区是否干净；更新执行 `git pull --ff-only`。**工作区有未提交改动时拒绝更新**（不 stash、不覆盖），避免吞掉本地修改。更新后需重启 DSH（Node ESM 模块缓存），页面会提示。
-- **组合包安装**（npm / profile 依赖）：优先走 **DSH Market 的公共更新 API v1**（`/dsh-market/api/v1`，能力探测后才启用）——它在安装后校验 pnpm 实际落盘的版本、等待发布冷却期、保留回滚点，并报告 `restartRequired` / `refreshRequired`；页面轮询 `operations` 显示进度，遇到会话忙碌时用 Market 的 `drain` 策略等待安全边界；Market 报告回滚点可用时提供「回滚此次更新」，其 `restart.supported` 为真时提供「重启 DSH」（桌面宿主由外壳管理重启，不显示）。Market 未安装或 API 不兼容时，回退到 `pluginManager.listVersions` + `updateBundle`（该回退路径现在会把 `failed` / `cancelled` 的真实失败如实报告，而不再误报为“需重启”）；接口字段已对照 dshmarket 1.88.3 的 `UPDATE-API-V1.md` 与实现核对。只有**运行中的代码就是 profile 的 `node_modules/<包>`** 时才走这条路径：绝对路径插入的行不会被误当成 npm 依赖去更新。
-- **目录安装**（非 Git、非组合包）：只报告 npm 上的最新版本，需要手动更新。
-
-所有网络与 Git 操作都有超时（registry 6s、`git fetch` 20s、`git pull` 90s），失败只写 `~/.dsh/root-temp-guard/root-temp-guard.log` 的 `update.*` 行并在页面显示简短原因，不会阻塞设置页。
-
-**安全边界**：路由 `/root-temp-guard/update` 仅在 Host `webServer` 绑定**回环地址**时注册；GET/POST 都要求 WebServer 已准入的 Peer（`auth: 'required'`），POST 还要求意图头 `x-root-temp-guard-update: 1` 与同源（或桌面 `dsh-app:`）Origin，并发更新直接拒绝。该功能不新增 Config 字段。npm 组合包路径直接调用 DSH Market 的同源 API，沿用 Market 自己的浏览器登录（cookie）与同源校验，本插件不额外持有凭据或新增认证通道。
-
-> 该路由由 Host 半侧在插件挂载时注册。升级到带此功能的版本后需**重启一次 DSH**（Node 会缓存已加载的 ESM 模块，仅重载插件行不够）；重启前设置页会显示「当前部署未提供在线更新」。
-
 ## 插件管理器中的显示信息
 
 包内自带显示元数据，Plugin Manager 与插件详情页**无需激活插件**即可读取：
@@ -243,8 +230,8 @@ dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 
 ```powershell
 cd <仓库检出目录>
-npm test                        # 120 个用例，含真实文件系统 quarantine/prepare、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
-npm run pack:check              # 直接问 npm 要真实打包清单：应为 23 个文件，含 cordis.patch.yml 与 locale/，不含 test/、docs/、state/
+npm test                        # 109 个用例，含真实文件系统 quarantine/prepare、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
+npm run pack:check              # 直接问 npm 要真实打包清单：应为 22 个文件，含 cordis.patch.yml 与 locale/，不含 test/、docs/、state/
 npm run verify                  # 上面两步的合集；npm publish 前的 prepublishOnly 会自动执行它
 Get-Content "$env:USERPROFILE\.dsh\root-temp-guard\root-temp-guard.log"
 ```
@@ -292,12 +279,13 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 - **DSH Hub**：<https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard>（第三方目录，按仓库/README 自动同步）
 - **deepseekplugin.org**：已自动收录到社区目录：<https://deepseekplugin.org/plugins/submitted?slug=lizhijie429-2f-dsh-2d-root-2d-temp-2d-guard>；提交入口 <https://deepseekplugin.org/submit>
 - **npm**：<https://www.npmjs.com/package/dsh-root-temp-guard> —— 已发布，可直接 `dsh plugin --profile web add dsh-root-temp-guard`
-- **打包白名单**：发行内容由 `package.json` 的 `files` 决定（当前 23 个运行时文件，`npm run pack:check` 会列出）；根 `.npmignore` 作为后备，一旦 `files` 被移除或放宽即接管打包规则
+- **打包白名单**：发行内容由 `package.json` 的 `files` 决定（当前 22 个运行时文件，`npm run pack:check` 会列出）；根 `.npmignore` 作为后备，一旦 `files` 被移除或放宽即接管打包规则
 
 ## 版本记录
 
 | 版本 | 主要内容 |
 | --- | --- |
+| `0.12.0` | 移除设置页「插件更新」面板与 `/root-temp-guard/update` 路由（含 DSH Market 更新 API 的检查/更新/回滚/重启调用）及对应文案与样式；更新插件改用插件页或 `npm`；拦截、清扫、临时目录准备与配置项不变 |
 | `0.11.0` | 设置页按「任务通知」重做为 6 张分组卡片（含说明与两列字段），新增逐字段校验、未保存计数、「放弃修改」与更明确的保存/恢复提示；样式改用 `--dsw-alias-*` 主题令牌，修复深色模式与插件行标题重复；修复更新完成后重新检查丢掉「重启 / 回滚」按钮 |
 | `0.10.1` | 界面显示名去掉「管理」，由「临时文件管理」改为「临时文件」（`Temp file`）；`ensureGitignore` 对非 Git 工作区也写入根 `.gitignore`；包名、行 id 与其余行为不变 |
 | `0.10.0` | 界面显示名改为「临时文件管理」（`Temp file manager`）；新增临时目录自动准备：`ensureTmpDir`/`ensureGitignore` 默认开启，`turn/start`、拦截命中与固定根挂载时创建 `tmp/`，并在 Git 仓库根 `.gitignore` 补 `/<tmpDir>/`；准备过程 fail-open、并发去重、无变化时静默 |
@@ -319,7 +307,6 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 - **PTC `run_code` 内的直接文件系统调用**：嵌套**工具**调用会经过同一策略流水线（守卫生效），但程序代码若直接调用 `fs`（如 `require('fs').mkdirSync`）不经过 `ctx.tools`/`ctx.fs`，插件看不到，只有清扫/沙箱兜底。
 - **agentless 调用不拦截**：没有 session 的调用拿不到工作区上下文，守卫直接放行（fail-open）。
 - **远程执行主机（exec-host）不在覆盖范围**：DSH 0.3 起工具调用可切到远程执行主机，此时工作区根与 `fs/*-intent` 的 target 都是远端路径；本插件按本地根比较会视为"工作区外"而放行（fail-open），远端临时项由该主机的沙箱/工作区策略负责。
-- **在线更新有前提**：Git 模式要求插件目录是 Git 检出、配置了上游且工作区干净；npm 组合包模式优先要求有 DSH Market（否则回退插件管理器），且运行的代码必须就是 profile 安装的那份；目录安装只能检查不能更新。更新写的是磁盘文件，进程内的旧模块需重启（Git / 组合包）或由 HMR 生效。
 - **图形化设置页只在 Web 客户端可用**：入口是「设置 → 临时文件」（`settings.section`，绝对路径插入也有）与已安装包的插件行配置（`plugins.row.config`）；headless / ACP 等没有浏览器半侧的 profile 不显示设置页，也不会加载 `lib/client.js`，这些部署仍用 `cordis.patch.yml` 编辑。设置页还要求 DSH 自带的 settings/config-editor 服务（0.2.2 及以后的基础组合包均提供）。
 - **工作区根目录随会话目录移动**：`enter_worktree` / SDK `setWorkingDirectory` 把会话切到另一个检出后，守卫保护的是**新检出**的根目录（原项目由沙箱边界负责）；若只是被移到原目录的子目录，则边界回退到原目录。需要固定时配置 `workspaceRoot`。
 - **Config schema 有意宽松**：根节点 `.volatile()` + 字段 `any` 让旧配置不会因类型不符而加载失败，也保证设置页可编辑；非法值仍由运行时 `normalizeConfig` 告警并按默认值回退，因此表单里填错不会"存不进去"，但运行时行为按回退值执行。

@@ -15,10 +15,6 @@
  *      also on `session/disposed` so a session that ends mid-turn cannot keep
  *      the root's active-turn counter above zero.
  *
- * The Web settings page also gets one Host route (`/root-temp-guard/update`)
- * that reports the installed version, checks the registry or the Git upstream,
- * and performs the update on request; `lib/update.mjs` owns that logic.
- *
  * Root boundary is the session's current workspace boundary
  * (`sandboxPolicy.resolve().workspaceRoot`, widened to the session's original
  * directory when the Host moved it into a subdirectory), unless the deployment
@@ -39,14 +35,12 @@
  */
 
 import { appendFileSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs'
-import path, { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import path, { dirname } from 'node:path'
 import { Config, currentConfigValue } from './lib/config.mjs'
 import { evaluate, evaluateTarget, normalizeConfig } from './lib/guard.mjs'
 import { createTmpPreparer } from './lib/prepare.mjs'
 import { createQuarantineWatcher } from './lib/quarantine.mjs'
 import { resolveStateDir } from './lib/state-dir.mjs'
-import { createUpdateController, registerUpdateRoute } from './lib/update.mjs'
 
 /** Cordis plugin name. */
 export const name = 'root-temp-guard'
@@ -56,8 +50,6 @@ export { Config }
 
 /** The tool registry is the only service this plugin requires. */
 export const inject = ['tools']
-
-const PLUGIN_DIR = fileURLToPath(new URL('.', import.meta.url))
 
 /** Rotate the audit log once it passes this size (checked at mount only). */
 const LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -309,28 +301,6 @@ export function apply(ctx, rawConfig) {
           'root-temp-guard turn watchers teardown',
         )
       }
-    }
-
-    // Update check / online update for the settings page. Registered last and in
-    // its own try/catch, so a WebServer or update-controller problem can never
-    // keep the guard itself from mounting. The controller is independent of
-    // `enabled` (a disabled guard should still be updatable), and the route only
-    // registers on a loopback Host that admits the request.
-    try {
-      const update = createUpdateController({
-        pluginDir: PLUGIN_DIR,
-        log,
-        getPluginManager: () => {
-          try {
-            return ctx.get('pluginManager')
-          } catch {
-            return undefined
-          }
-        },
-      })
-      registerUpdateRoute(ctx, { controller: update, log })
-    } catch (error) {
-      log(`update.wiring-failed error=${forLog(error?.message ?? error)}`)
     }
 
     // With a pinned root there is no session yet to trigger `turn/start`, so

@@ -34,7 +34,6 @@ const REQUIRED = [
   'lib/guard.mjs',
   'lib/prepare.mjs',
   'lib/quarantine.mjs',
-  'lib/update.mjs',
   'locale/en.json',
   'locale/zh.json',
   'assets/icon.png',
