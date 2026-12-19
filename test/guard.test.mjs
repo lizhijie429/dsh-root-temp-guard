@@ -155,7 +155,7 @@ test('denial reason strips control characters from the entry name', () => {
 })
 
 test('invalid tmpDirName falls back to the default instead of breaking the guard', () => {
-  for (const bad of ['', '..', 'a/b', 'a\\b']) {
+  for (const bad of ['', '..', 'a/b', 'a\\b', 'a\nb', 'a\u001fb']) {
     const cfg = normalizeConfig({ tmpDirName: bad }, PLUGIN_DIR)
     assert.equal(check('write', { file_path: 'tmp/a.txt' }, ROOT, cfg), undefined)
     assert.match(check('write', { file_path: '_tmp_probe/a.txt' }, ROOT, cfg), /_tmp_probe/)
@@ -315,4 +315,3 @@ test('apply_patch: leading whitespace on Add/Update headers is matched like DSH'
   // treat an indented Move-to as a real destination.
   assert.deepEqual(applyPatchPaths('*** Update File: docs/a.md\n  *** Move to: _tmp_x/a\n*** End Patch'), ['docs/a.md'])
 })
-

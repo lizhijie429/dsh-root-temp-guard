@@ -32,6 +32,7 @@ const REQUIRED = [
   'lib/client.js',
   'lib/config.mjs',
   'lib/guard.mjs',
+  'lib/prepare.mjs',
   'lib/quarantine.mjs',
   'lib/update.mjs',
   'locale/en.json',

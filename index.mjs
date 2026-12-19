@@ -43,6 +43,7 @@ import path, { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Config, currentConfigValue } from './lib/config.mjs'
 import { evaluate, evaluateTarget, normalizeConfig } from './lib/guard.mjs'
+import { createTmpPreparer } from './lib/prepare.mjs'
 import { createQuarantineWatcher } from './lib/quarantine.mjs'
 import { resolveStateDir } from './lib/state-dir.mjs'
 import { createUpdateController, registerUpdateRoute } from './lib/update.mjs'
@@ -160,12 +161,25 @@ export function apply(ctx, rawConfig) {
       return { root: root.length > 0 ? root : cwd, cwd }
     }
 
+    /**
+     * Keep the target the denial text points at usable: create the unified
+     * temp dir when missing and make sure `.gitignore` ignores it. Runs at turn
+     * start and again whenever a call is denied (a root can appear mid-turn via
+     * `enter_worktree`). Fail-open and silent on success/no-op.
+     */
+    const preparer = createTmpPreparer({
+      getConfig: configNow,
+      log,
+      resolveRoot: session => resolveContext({ agent: { session } }).root,
+    })
+
     const guard = exec => {
       try {
         const current = configNow()
         const { root, cwd } = resolveContext(exec)
         const reason = evaluate(exec, current, { root, cwd })
         if (reason !== undefined) {
+          void preparer.ensure(root)
           // `warn` allows the call, so the audit line must not claim a denial.
           const verdict = current.mode === 'warn' ? 'would-deny' : 'deny'
           log(`${verdict} source=tool tool=${forLog(exec?.name)} reason=${forLog(reason)}`)
@@ -191,6 +205,7 @@ export function apply(ctx, rawConfig) {
         const current = configNow()
         const { root, cwd } = resolveContext(exec)
         const reason = evaluate(exec, current, { root, cwd })
+        if (reason !== undefined) void preparer.ensure(root)
         if (reason !== undefined && current.mode !== 'warn') {
           log(`deny source=tool stage=pre tool=${forLog(exec?.name)} reason=${forLog(reason)}`)
           return { kind: 'deny', reason }
@@ -281,8 +296,18 @@ export function apply(ctx, rawConfig) {
       ctx.on('session/disposed', session => {
         quarantine.onSessionDisposed(session)
       })
+      // Prepare the temp dir on the same lifecycle event, after the quarantine
+      // listener registered its baseline, so a freshly created tmp/ is part of
+      // that snapshot and is never mistaken for a swept entry.
+      ctx.on('session/event', (session, event) => preparer.onSessionEvent(session, event))
       if (typeof ctx.effect === 'function') {
-        ctx.effect(() => () => quarantine.dispose(), 'root-temp-guard quarantine teardown')
+        ctx.effect(
+          () => () => {
+            quarantine.dispose()
+            preparer.dispose()
+          },
+          'root-temp-guard turn watchers teardown',
+        )
       }
     }
 
@@ -307,6 +332,10 @@ export function apply(ctx, rawConfig) {
     } catch (error) {
       log(`update.wiring-failed error=${forLog(error?.message ?? error)}`)
     }
+
+    // With a pinned root there is no session yet to trigger `turn/start`, so
+    // prepare it at mount too (the settings page's live values still apply).
+    if (config.workspaceRoot.length > 0) void preparer.ensure(config.workspaceRoot)
 
     log(`plugin.mounted pid=${process.pid} mode=${config.mode} quarantine=${config.quarantine}`)
   } catch (error) {

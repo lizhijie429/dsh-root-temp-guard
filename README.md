@@ -6,7 +6,7 @@
 
 [English](README.en.md) | 简体中文 | [项目主页](https://lizhijie429.github.io/dsh-root-temp-guard/)
 
-DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目录 / 临时文件"，把"临时产物统一放临时目录"的项目约定从**文字规则**升级为**执行期拦截**。
+DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目录 / 临时文件"，并自动准备统一临时目录（缺失时创建、写入 `.gitignore`），把"临时产物统一放临时目录"的项目约定从**文字规则**升级为**执行期拦截**。
 
 **安装**：`dsh plugin --profile web add dsh-root-temp-guard`（已发布到 npm；桌面端从插件页安装，见[安装](#安装)）
 
@@ -14,6 +14,7 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 
 ## 版本亮点
 
+- **0.10.0**：界面显示名由「根目录临时文件守卫」缩短为 **「临时文件管理」**（英文 `Temp file manager`；包名、行 id、设置命名空间均不变，升级无需迁移）。新增**临时目录自动准备**：`turn/start`（以及任意一次拦截发生时）检查工作区根目录，缺少统一临时目录就创建，并在工作区根目录的 `.gitignore` 中补上 `/<tmpDir>/`（已有等价规则不重复写、非 Git 目录跳过）；两个开关 `ensureTmpDir`、`ensureGitignore` 默认开启，可在设置页关闭。准备过程 fail-open，只记录 `prepare.*` 日志；配置了固定 `workspaceRoot` 时挂载即准备。
 - **0.9.4**：状态目录移出安装包——调试日志改到用户级 `~/.dsh/root-temp-guard/root-temp-guard.log`（设置 `$DSH_HOME` 时随根目录变化），`npm`/`pnpm` 更新不再清掉日志；安装文档改为 **npm 唯一来源**，桌面端用插件页安装/更新，绝对路径挂载降级为仅本地调试，并补充“从旧版绝对路径安装迁移”的排障说明（旧行会覆盖 bundle 行，使更新停在启用阶段）。
 - **0.9.3**：适配 DSH **0.3.0-rc.4**——工作区根目录以会话的当前工作区边界（`sandboxPolicy.resolve()`，0.2.2-rc.4 起随 `enter_worktree` / SDK 目录移动）为准；该边界若落在会话原目录的子目录内，则回退到会话原目录（`session.header.cwd`），避免漏判项目根、也避免误杀 `tmp/` 内的合法写入。设置页入口改为 **设置 → 「根目录临时文件守卫」**（`settings.section`；0.3 没有 `settings.plugins.tab` 插槽）；客户端依赖移除 0.3 已删除的 `@deepseek-ai/dsh-client-ui-settings-plugins`，改为 `@deepseek-ai/dsh-client-ui-settings-general`；`engines.dsh` 放宽到 `>=0.2.1-0 <0.4.0-0`，`engines.node` 对齐 DSH 0.3 的 Node `^24.22.3 || >=26.13.1`。**新增设置页「插件更新」面板**：检查 npm / Git 上游的新版本；Git 检出可一键 `git pull --ff-only`；**npm 组合包优先走 DSH Market 公共更新 API v1**（安装后版本校验、发布冷却、回滚、进度轮询、drain），Market 缺失时回退插件管理器；目录安装只检查并提示手动更新。同时保留：设置页在配置文档到达前挂载的 Hook 顺序修复、会话在回合中被销毁时释放清扫计数（`quarantine.deferred` 会列出仍占用该根目录的会话）、shell 展开片段跳过。
 - **0.9.2**：插件市场索引改为从 **npm** 安装，并声明分类 `dev`、标签（workspace / hygiene / settings）与排序键（GitHub 星标 / npm 周下载量）——DSH「发现」页可按标签筛选、按下载量或星标排序；索引生成器拒绝写入尚未发布的版本。
@@ -42,6 +43,21 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 - **临时目录名**可配置（`tmpDirName`，默认 `tmp`），额外放行名用 `allowRootNames`；
 - **拦截规则、扩展名、拒绝文案、模式、额外工具、日志位置**均可配置；
 - 非法配置会写 `config.warning` 日志，而不是静默失效。
+
+## 临时目录自动准备
+
+拒绝文案指向 `tmp/<任务名>/`，所以该目录必须真的可用。插件在以下时机检查工作区根目录：
+
+- `session/event` 的 `turn/start`（工作区可能刚被 `enter_worktree` 切走）；
+- 任意一次拦截命中时（提前拒绝层 / 单调守卫层），覆盖"回合中途才出现的新根目录"；
+- 配置了固定 `workspaceRoot` 时，插件挂载即检查一次。
+
+检查做两件事，分别由 `ensureTmpDir` / `ensureGitignore` 控制（默认都开）：
+
+1. 缺少 `<tmpDir>/` 就创建它（`mkdir -p` 语义）；
+2. 若工作区位于 Git 仓库内，读取工作区根目录的 `.gitignore`，缺少等价规则时追加 `/<tmpDir>/`。等价规则覆盖 `/tmp/`、`tmp`、`tmp/`、`tmp/*`、`/tmp/**`、`**/tmp` 等常见写法；已有规则不重复写，非 Git 目录跳过。
+
+失败一律 fail-open：只写 `prepare.*` 日志，不阻塞回合；同一根目录上的并发会话共享一次准备任务；成功且无变化时保持静默，避免日志每回合膨胀。
 
 ## 工作原理
 
@@ -91,6 +107,8 @@ tools/pre-execute 提前拒绝 → ctx.tools.guard() 单调守卫 → 执行工�
 | `enabled` | `true` | 总开关（`false` 关闭） |
 | `mode` | `deny` | `deny` 拒绝；`warn` 只记 `would-deny` 日志并放行（灰度上线用） |
 | `tmpDirName` | `tmp` | 统一临时目录名；必须是单个路径段，非法值回退 `tmp` |
+| `ensureTmpDir` | `true` | 缺少统一临时目录时自动创建（`turn/start`、拦截命中、固定根挂载时） |
+| `ensureGitignore` | `true` | 在工作区根目录的 `.gitignore` 中确保忽略 `/<tmpDir>/`；已有等价规则不重复写，非 Git 目录跳过 |
 | `allowRootNames` | `[]` | 额外放行的根目录名（在默认规则之上追加） |
 | `denyNamePatterns` | `['^(?:\.*_?tmp\|\.*temp\|\.*scratch\|\.*test[-_]?out)(?=$|[._-]\|\d)']` | 根目录临时名正则数组；**整体替换默认值**；`[]` 表示保留默认；非数组值会告警并回退默认 |
 | `denyFileExtensions` | `['.log','.tmp','.bak','.orig','.rej']` | 根目录临时文件扩展名；`[]` 表示关闭扩展名规则 |
@@ -173,7 +191,7 @@ dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 
 安装后 DSH Web 界面会加载本包的浏览器半侧（`dsh.client`），设置页有两个入口：
 
-- **设置 → 「根目录临时文件守卫」**（`settings.section`，DSH 0.3 的插件设置页席位）：**不要求把包安装为组合包**，临时按路径挂载的调试 profile 也能打开；正式使用请从 npm 安装；
+- **设置 → 「临时文件管理」**（`settings.section`，DSH 0.3 的插件设置页席位）：**不要求把包安装为组合包**，临时按路径挂载的调试 profile 也能打开；正式使用请从 npm 安装；
 - **插件页 → 已安装 → `dsh-root-temp-guard` → 行 `root-temp-guard` 的「配置」**（`plugins.row.config`）：仅以组合包安装时出现，和上面的设置页打开同一个表单。
 
 > 本插件不注册 `plugins.item`：DSH 把该列表保留给官方设置页（General / Models / Plugins …），第三方插件放在那里会被当作官方条目。
@@ -181,11 +199,11 @@ dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 桌面端内嵌的 Web UI 同样可用。
 
 <p align="center">
-  <img src="assets/settings-page.png" alt="根目录临时文件守卫图形化设置页" width="520"><br>
-  <sub>图形化设置页：13 项配置，保存即生效，「恢复默认」清除 profile 覆盖</sub>
+  <img src="assets/settings-page.png" alt="临时文件管理图形化设置页" width="520"><br>
+  <sub>图形化设置页：15 项配置，保存即生效，「恢复默认」清除 profile 覆盖</sub>
 </p>
 
-- 页面覆盖全部配置项：启用开关、`deny`/`warn`、统一临时目录、清扫策略与目标目录、额外放行名、名称正则、扩展名、额外文件/命令工具、固定根目录、日志与拒绝文案；
+- 页面覆盖全部配置项：启用开关、`deny`/`warn`、统一临时目录与自动准备开关、清扫策略与目标目录、额外放行名、名称正则、扩展名、额外文件/命令工具、固定根目录、日志与拒绝文案；
 - 保存通过 DSH 设置服务（`ctx.configForms`）写入 profile 的 Cordis patch；Host `Config` schema 根节点是 `.volatile()`，**保存后立即生效，无需重启或重挂载**；
 - 「恢复默认」会清除该字段的 profile 覆盖层（回到继承值/默认值）；
 - **升级后需要重启一次宿主并刷新页面**：浏览器半侧在启动时加载，之后才会出现上面的设置页/配置入口；
@@ -221,8 +239,8 @@ dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 
 ```powershell
 cd <仓库检出目录>
-npm test                        # 105 个用例，含真实文件系统 quarantine、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
-npm run pack:check              # 直接问 npm 要真实打包清单：应为 22 个文件，含 cordis.patch.yml 与 locale/，不含 test/、docs/、state/
+npm test                        # 121 个用例，含真实文件系统 quarantine/prepare、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
+npm run pack:check              # 直接问 npm 要真实打包清单：应为 23 个文件，含 cordis.patch.yml 与 locale/，不含 test/、docs/、state/
 npm run verify                  # 上面两步的合集；npm publish 前的 prepublishOnly 会自动执行它
 Get-Content "$env:USERPROFILE\.dsh\root-temp-guard\root-temp-guard.log"
 ```
@@ -276,6 +294,7 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 
 | 版本 | 主要内容 |
 | --- | --- |
+| `0.10.0` | 界面显示名改为「临时文件管理」（`Temp file manager`）；新增临时目录自动准备：`ensureTmpDir`/`ensureGitignore` 默认开启，`turn/start`、拦截命中与固定根挂载时创建 `tmp/`，并在 Git 仓库根 `.gitignore` 补 `/<tmpDir>/`；准备过程 fail-open、并发去重、无变化时静默 |
 | `0.9.3` | 适配 DSH 0.3.0-rc.4：工作区根目录以会话当前边界为准、嵌套在原目录内时回退；设置页入口改为 `settings.section`；客户端依赖改为 `dsh-client-ui-settings-general`（0.3 删除 `dsh-client-ui-settings-plugins`）；`engines.dsh` → `>=0.2.1-0 <0.4.0-0`、`engines.node` → 24.22.3+；**设置页新增更新检查与在线更新**（Git `git pull --ff-only`、npm 组合包经 DSH Market 公共更新 API、目录安装仅检查）；并含设置页 Hook 顺序、`session/disposed` 释放清扫计数、shell 展开片段跳过、市场索引去掉 format 1 未定义的 `dist-tags` |
 | `0.9.2` | 市场索引改用 npm 源，并声明分类、标签与排序键（GitHub 星标、npm 周下载量）；索引生成器拒绝广告未发布版本；发布工作流支持 OIDC 可信发布并对已发布版本自动跳过；文档更新为 npm 已发布 |
 | `0.9.1` | 新增 `plugins.item` 设置卡片，绝对路径手动插入的桌面 profile 也能打开设置页；新增 Plugin Manager 显示元数据（顶层 `icon` + `locale/*.json`）；补齐打包白名单与根 `.npmignore`；`mode: warn` 审计文案改为 `would-deny`；`denyNamePatterns` 非数组时告警并回退默认；文档补充双入口与显示元数据说明 |
@@ -295,11 +314,12 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 - **agentless 调用不拦截**：没有 session 的调用拿不到工作区上下文，守卫直接放行（fail-open）。
 - **远程执行主机（exec-host）不在覆盖范围**：DSH 0.3 起工具调用可切到远程执行主机，此时工作区根与 `fs/*-intent` 的 target 都是远端路径；本插件按本地根比较会视为"工作区外"而放行（fail-open），远端临时项由该主机的沙箱/工作区策略负责。
 - **在线更新有前提**：Git 模式要求插件目录是 Git 检出、配置了上游且工作区干净；npm 组合包模式优先要求有 DSH Market（否则回退插件管理器），且运行的代码必须就是 profile 安装的那份；目录安装只能检查不能更新。更新写的是磁盘文件，进程内的旧模块需重启（Git / 组合包）或由 HMR 生效。
-- **图形化设置页只在 Web 客户端可用**：入口是「设置 → 根目录临时文件守卫」（`settings.section`，绝对路径插入也有）与已安装包的插件行配置（`plugins.row.config`）；headless / ACP 等没有浏览器半侧的 profile 不显示设置页，也不会加载 `lib/client.js`，这些部署仍用 `cordis.patch.yml` 编辑。设置页还要求 DSH 自带的 settings/config-editor 服务（0.2.2 及以后的基础组合包均提供）。
+- **图形化设置页只在 Web 客户端可用**：入口是「设置 → 临时文件管理」（`settings.section`，绝对路径插入也有）与已安装包的插件行配置（`plugins.row.config`）；headless / ACP 等没有浏览器半侧的 profile 不显示设置页，也不会加载 `lib/client.js`，这些部署仍用 `cordis.patch.yml` 编辑。设置页还要求 DSH 自带的 settings/config-editor 服务（0.2.2 及以后的基础组合包均提供）。
 - **工作区根目录随会话目录移动**：`enter_worktree` / SDK `setWorkingDirectory` 把会话切到另一个检出后，守卫保护的是**新检出**的根目录（原项目由沙箱边界负责）；若只是被移到原目录的子目录，则边界回退到原目录。需要固定时配置 `workspaceRoot`。
 - **Config schema 有意宽松**：根节点 `.volatile()` + 字段 `any` 让旧配置不会因类型不符而加载失败，也保证设置页可编辑；非法值仍由运行时 `normalizeConfig` 告警并按默认值回退，因此表单里填错不会"存不进去"，但运行时行为按回退值执行。
 - **子代理 / workflow / PTC 覆盖未做端到端验证**：机制上走同一注册表，但未集成测试；不要把这条当保证（并发会话的清扫已按 root 延迟到最后回合，见"四层拦截"）。
 - **清扫语义**：turn/start 前已存在的临时目录不会被动；baseline 读取失败时跳过该 root；移动而非删除（`tmp/_quarantine/` 可恢复）；单次最多移动 50 个，超出/失败项进入 pending 由后续回合重试（最多记 500 个/root）；`mode: warn` 下只记 `would-move` 不移动。若某后台进程仍在写该目录，重命名可能失败并记录 `quarantine.move-failed`（同样进入 pending）。
+- **自动修改 `.gitignore`**：只写工作区根目录的 `.gitignore`（不会去改父仓库的）；工作区不在 Git 仓库内时跳过，只读或不可写时只记录 `prepare.ignore-write-failed`。
 - **日志**：挂载时轮转一次（>5MB → `.1`），运行期间不轮转；写失败被吞。
 - **fail-open**：内部异常放行并记录 `guard.error` / `pre-execute.error` / `fs-intent.error`。
 

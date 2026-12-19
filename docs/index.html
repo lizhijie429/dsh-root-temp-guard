@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DSH Root Temp Guard — 根目录临时文件守卫</title>
-<meta name="description" content="DSH Host plugin that blocks temporary files/directories in the workspace root, sweeps new root entries into tmp/_quarantine at turn end, and ships a graphical settings page.">
-<meta property="og:title" content="DSH Root Temp Guard">
-<meta property="og:description" content="Four enforcement layers, turn-end quarantine and a graphical settings page for DeepSeek Harness.">
+<title>DSH Temp File Manager — 临时文件管理</title>
+<meta name="description" content="DSH Host plugin that blocks temporary files/directories in the workspace root, creates the unified temp directory and adds it to .gitignore, sweeps new root entries into tmp/_quarantine at turn end, and ships a graphical settings page.">
+<meta property="og:title" content="DSH Temp File Manager">
+<meta property="og:description" content="Four enforcement layers, automatic temp-directory setup, turn-end quarantine and a graphical settings page for DeepSeek Harness.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/settings-page.png">
 <link rel="canonical" href="https://lizhijie429.github.io/dsh-root-temp-guard/">
@@ -142,12 +142,12 @@
   <section class="hero wrap">
     <span class="eyebrow">DSH Host Plugin · bundle + web client</span>
     <h1>
-      <span class="zh">根目录临时文件守卫</span>
-      <span class="en">Root Temp Guard</span>
+      <span class="zh">临时文件管理</span>
+      <span class="en">Temp File Manager</span>
     </h1>
     <p class="sub">
-      <span class="zh">把「临时产物统一放 <code>tmp/</code>」从文字约定变成执行期拦截：四层检查覆盖文件工具与命令类工具，回合结束把新增的根目录临时项移入 <code>tmp/_quarantine/</code>，并提供保存即生效的图形化设置页。</span>
-      <span class="en">Turn “keep temporary artifacts under <code>tmp/</code>” from a written convention into an enforced check: four enforcement layers cover file and shell tools, new root temp entries are moved into <code>tmp/_quarantine/</code> at turn end, and a graphical settings page saves live.</span>
+      <span class="zh">把「临时产物统一放 <code>tmp/</code>」从文字约定变成执行期拦截：缺少统一临时目录时自动创建并写入 <code>.gitignore</code>，四层检查覆盖文件工具与命令类工具，回合结束把新增的根目录临时项移入 <code>tmp/_quarantine/</code>，并提供保存即生效的图形化设置页。</span>
+      <span class="en">Turn “keep temporary artifacts under <code>tmp/</code>” from a written convention into an enforced check: the unified temp directory is created and added to <code>.gitignore</code> automatically, four enforcement layers cover file and shell tools, new root temp entries are moved into <code>tmp/_quarantine/</code> at turn end, and a graphical settings page saves live.</span>
     </p>
     <div class="cta">
       <a class="btn primary" href="#install"><span class="zh">安装</span><span class="en">Install</span></a>
@@ -165,7 +165,7 @@
     <div class="shots">
       <figure class="shot" style="margin:0" id="settings">
         <img src="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/settings-page.png" alt="Graphical settings page">
-        <figcaption><span class="zh">设置 →「根目录临时文件守卫」：13 项配置，保存即生效，可恢复默认；已安装为组合包时也可从插件行的「配置」打开</span><span class="en">Settings → "Root temp guard": 13 fields, live saves, reset-to-defaults clears profile overrides; installed bundles can open the same form from the row's Configure</span></figcaption>
+        <figcaption><span class="zh">设置 →「临时文件管理」：15 项配置，保存即生效，可恢复默认；已安装为组合包时也可从插件行的「配置」打开</span><span class="en">Settings → "Temp file manager": 15 fields, live saves, reset-to-defaults clears profile overrides; installed bundles can open the same form from the row's Configure</span></figcaption>
       </figure>
     </div>
   </section>
@@ -196,7 +196,8 @@
     <div class="flow"><span class="dim">// DSH 0.3.0 tool pipeline</span><br>
 tools/pre-execute <span class="dim">→</span> ctx.tools.guard() <span class="dim">→</span> execute<br>
 &nbsp;&nbsp;write / edit / str_replace_editor / apply_patch <span class="dim">→</span> fs.resolve <span class="dim">→</span> fs/write-intent | fs/edit-intent <span class="dim">→</span> ctx.fs<br>
-&nbsp;&nbsp;session/event turn/start · turn/end <span class="dim">→</span> quarantine sweep</div>
+&nbsp;&nbsp;session/event turn/start <span class="dim">→</span> prepare tmp/ + .gitignore<br>
+&nbsp;&nbsp;session/event turn/end <span class="dim">→</span> quarantine sweep</div>
   </section>
 
   <section class="wrap" id="install">

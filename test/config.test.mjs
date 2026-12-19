@@ -18,12 +18,16 @@ test('Config schema validates with defaults and exposes volatile meta for settin
   assert.equal(value.enabled, DEFAULTS.enabled)
   assert.equal(value.mode, DEFAULTS.mode)
   assert.equal(value.tmpDirName, DEFAULTS.tmpDirName)
+  assert.equal(value.ensureTmpDir, DEFAULTS.ensureTmpDir)
+  assert.equal(value.ensureGitignore, DEFAULTS.ensureGitignore)
   assert.deepEqual(value.denyFileExtensions, DEFAULTS.denyFileExtensions)
   assert.equal(value.quarantine, DEFAULTS.quarantine)
 
   const json = Config.toJSON()
   assert.match(JSON.stringify(json), /"volatile":true/)
   assert.match(JSON.stringify(json), /"enabled"/)
+  assert.match(JSON.stringify(json), /"ensureTmpDir"/)
+  assert.match(JSON.stringify(json), /"ensureGitignore"/)
 })
 
 test('Config accepts a legacy partial/odd value without failing the loader', () => {

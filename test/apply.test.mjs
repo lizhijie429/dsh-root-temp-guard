@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { apply } from '../index.mjs'
@@ -336,3 +336,44 @@ test('0.2.2: pre-execute honors warn mode; guard still covers apply_patch', asyn
   const patch = '*** Begin Patch\n*** Add File: _tmp_probe/x.txt\n+1\n*** End Patch'
   assert.match(guard(exec('apply_patch', { input: patch })), /_tmp_probe/)
 })
+
+test('turn/start prepares a real workspace root: tmp/ plus a .gitignore entry', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'root-temp-guard-apply-'))
+  try {
+    mkdirSync(path.join(root, '.git'))
+    const { listeners } = mount({ cwd: root, sandboxRoot: root })
+    const session = { id: 'session-prepare', header: { cwd: root } }
+    for (const listener of listeners['session/event']) {
+      await listener(session, { type: 'turn/start' })
+    }
+    assert.equal(existsSync(path.join(root, 'tmp')), true)
+    assert.equal(readFileSync(path.join(root, '.gitignore'), 'utf8'), '/tmp/\n')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a denied call prepares the workspace root as a side effect', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'root-temp-guard-deny-prepare-'))
+  try {
+    mkdirSync(path.join(root, '.git'))
+    const { guard } = mount({ cwd: root, sandboxRoot: root })
+    // The denial happens in the same turn as the first attempt, before any
+    // later turn/start, so the lazy preparation must run too.
+    assert.match(guard(exec('write', { file_path: '_tmp_probe/x.txt' })), /_tmp_probe/)
+    // The temp dir is created before the ignore file, so wait for the last step.
+    await waitFor(() => existsSync(path.join(root, '.gitignore')))
+    assert.equal(existsSync(path.join(root, 'tmp')), true)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+/** Poll a condition for up to two seconds (the preparation is fire-and-forget). */
+async function waitFor(predicate) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (predicate()) return
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  assert.fail('condition was not met in time')
+}
