@@ -1,12 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { apply } from '../index.mjs'
 
 /** Platform-neutral fixture root, so the suite also runs on POSIX. */
 const ROOT = process.platform === 'win32' ? 'D:\\work\\repo' : '/home/user/repo'
+
+// Mounting resolves the user-level state directory; point it at a throwaway home
+// so the suite never writes into the developer's real `~/.dsh`.
+process.env.DSH_HOME = mkdtempSync(path.join(tmpdir(), 'root-temp-guard-home-'))
 
 /**
  * Capture what apply() registers with a mocked context.

@@ -8,12 +8,13 @@
 
 DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目录 / 临时文件"，把"临时产物统一放临时目录"的项目约定从**文字规则**升级为**执行期拦截**。
 
-**安装**：`dsh plugin --profile web add dsh-root-temp-guard`（已发布到 npm；也可从本地目录安装，见[安装](#安装)）
+**安装**：`dsh plugin --profile web add dsh-root-temp-guard`（已发布到 npm；桌面端从插件页安装，见[安装](#安装)）
 
 > ⚠️ **定位说明**：这是一个**卫生/约定守卫**，不是安全边界。文件类工具走参数层（提前拒绝 + 单调守卫）与已解析目标层，命令类只做启发式文本匹配。不要依赖它防御恶意行为——真正的边界是 DSH 沙箱。
 
 ## 版本亮点
 
+- **0.9.4**：状态目录移出安装包——调试日志改到用户级 `~/.dsh/root-temp-guard/root-temp-guard.log`（设置 `$DSH_HOME` 时随根目录变化），`npm`/`pnpm` 更新不再清掉日志；安装文档改为 **npm 唯一来源**，桌面端用插件页安装/更新，绝对路径挂载降级为仅本地调试，并补充“从旧版绝对路径安装迁移”的排障说明（旧行会覆盖 bundle 行，使更新停在启用阶段）。
 - **0.9.3**：适配 DSH **0.3.0-rc.4**——工作区根目录以会话的当前工作区边界（`sandboxPolicy.resolve()`，0.2.2-rc.4 起随 `enter_worktree` / SDK 目录移动）为准；该边界若落在会话原目录的子目录内，则回退到会话原目录（`session.header.cwd`），避免漏判项目根、也避免误杀 `tmp/` 内的合法写入。设置页入口改为 **设置 → 「根目录临时文件守卫」**（`settings.section`；0.3 没有 `settings.plugins.tab` 插槽）；客户端依赖移除 0.3 已删除的 `@deepseek-ai/dsh-client-ui-settings-plugins`，改为 `@deepseek-ai/dsh-client-ui-settings-general`；`engines.dsh` 放宽到 `>=0.2.1-0 <0.4.0-0`，`engines.node` 对齐 DSH 0.3 的 Node `^24.22.3 || >=26.13.1`。**新增设置页「插件更新」面板**：检查 npm / Git 上游的新版本；Git 检出可一键 `git pull --ff-only`；**npm 组合包优先走 DSH Market 公共更新 API v1**（安装后版本校验、发布冷却、回滚、进度轮询、drain），Market 缺失时回退插件管理器；目录安装只检查并提示手动更新。同时保留：设置页在配置文档到达前挂载的 Hook 顺序修复、会话在回合中被销毁时释放清扫计数（`quarantine.deferred` 会列出仍占用该根目录的会话）、shell 展开片段跳过。
 - **0.9.2**：插件市场索引改为从 **npm** 安装，并声明分类 `dev`、标签（workspace / hygiene / settings）与排序键（GitHub 星标 / npm 周下载量）——DSH「发现」页可按标签筛选、按下载量或星标排序；索引生成器拒绝写入尚未发布的版本。
 - **0.9.1**：插件页「内置插件配置」新增 **根目录临时文件守卫** 卡片；按绝对路径手动插入的桌面 profile 也能打开图形化设置页；新增 Plugin Manager 显示元数据（图标 + 中英文标题/描述），并补齐 npm 打包白名单与根 `.npmignore`。
@@ -99,7 +100,7 @@ tools/pre-execute 提前拒绝 → ctx.tools.guard() 单调守卫 → 执行工�
 | `quarantineDirName` | `_quarantine` | 清扫目标目录（位于 `tmpDirName` 下），移动而非删除 |
 | `reasonTemplate` | 见上 | 拒绝文案，支持 `{name}`、`{tmpDir}` |
 | `workspaceRoot` | 空 | **非空时优先于会话解析**（固定根/多工作区部署）；建议绝对路径 |
-| `logFile` | `<插件目录>/state/root-temp-guard.log` | 安装/拒绝/配置告警日志；挂载时超过 5MB 自动轮转一次为 `.1` |
+| `logFile` | `<用户状态目录>/root-temp-guard.log` | 安装/拒绝/配置告警日志（默认 `~/.dsh/root-temp-guard/root-temp-guard.log`，设置 `$DSH_HOME` 时随根目录变化）；相对路径按用户状态目录解析；挂载时超过 5MB 自动轮转一次为 `.1` |
 
 示例：临时目录统一叫 `scratchpad`、先灰度观察再拦截：
 
@@ -117,29 +118,28 @@ tools/pre-execute 提前拒绝 → ctx.tools.guard() 单调守卫 → 执行工�
 
 本插件是一个 DSH **profile 组合包（bundle）**：`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，安装后 DSH 会自动插入 `root-temp-guard` 行（默认 `tmpDirName: tmp`、`quarantine: strict`），无需手工改 patch。
 
-### 方式一：CLI 安装（web / headless 等 CLI 管理的 profile，推荐）
+> **唯一受支持的来源是 npm 包。** 不要把插件目录用绝对路径 `insert` 进 `cordis.patch.yml`：这样既依赖本机目录，又会在之后安装 npm 包时留下同 id 的旧行、覆盖 bundle 自己插入的行，更新流程会在「启用插件」阶段失败（现象与修复见下面的「从旧版绝对路径安装迁移」）。
 
-从 npm 安装（<https://www.npmjs.com/package/dsh-root-temp-guard>）：
+### 桌面端 / Web / headless
 
-```powershell
-dsh plugin --profile web add dsh-root-temp-guard
-```
+- **桌面端**：插件页 → **添加插件**，输入 `dsh-root-temp-guard`（或从插件市场安装）；升级用该行的「更新」。
+- **Web / headless / 自建 profile**：
 
-或从本地目录安装（开发调试，或想跟随仓库改动；本插件无构建步骤）：
+  ```powershell
+  dsh plugin --profile web add dsh-root-temp-guard
+  ```
 
-```powershell
-dsh plugin --profile web add "file:$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"
-```
+  `dsh plugin add` 会安装依赖并把包加入 profile 的 `dsh.profile.bundles`，包自带的 `cordis.patch.yml` 随即被加载。验证：
 
-`dsh plugin add` 会安装依赖并把包加入 profile 的 `dsh.profile.bundles`，包自带的 `cordis.patch.yml` 随即被加载。验证：
+  ```powershell
+  dsh --profile web --dump-config | Select-String -Context 0,6 'dsh-root-temp-guard'
+  ```
 
-```powershell
-dsh --profile web --dump-config | Select-String -Context 0,6 'dsh-root-temp-guard'
-```
+  预期出现 `- id: root-temp-guard`、`tmpDirName: tmp`、`quarantine: strict`。
 
-（已实测：`file:` 安装后 dump 中出现 `- id: root-temp-guard`、`tmpDirName: tmp`、`quarantine: strict`。）
+### 覆盖默认配置
 
-覆盖默认配置：在 profile 自己的 `cordis.patch.yml` 里按 id 覆盖（会整体替换该行的 `config`）：
+在 profile 自己的 `cordis.patch.yml` 里按 id 覆盖（会整体替换该行的 `config`）：
 
 ```yaml
 - id: root-temp-guard
@@ -147,33 +147,33 @@ dsh --profile web --dump-config | Select-String -Context 0,6 'dsh-root-temp-guar
     tmpDirName: scratchpad
 ```
 
-> ⚠️ 只覆盖 `config`，**不要改 `id: root-temp-guard`**：设置页的命名空间、`plugins.row.config` 的 key（`dsh-root-temp-guard#root-temp-guard`）都按这个 id 查找，改名后设置页会显示"当前部署未提供可编辑的配置"。
+> ⚠️ 只覆盖 `config`，**不要改 `id: root-temp-guard`**：设置页的命名空间、`plugins.row.config` 的 key（`dsh-root-temp-guard#root-temp-guard`）都按这个 id 查找，改名后设置页会显示“当前部署未提供可编辑的配置”。
 
-### 方式二：桌面端（desktop profile，Electron 管理）
+### 从旧版绝对路径安装迁移（更新失败时先看这里）
 
-desktop profile 由 Electron 独占管理，`dsh plugin` 不直接管理它，仍需在 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml` 末尾按绝对路径插入：
+0.9.3 及更早的文档让桌面端把插件目录按绝对路径 `insert` 到 `desktop` profile。这样装过、后来又装了 npm 包时：
 
-```yaml
-- insert:
-    - id: root-temp-guard
-      name: 'C:\Users\<你>\.dsh\plugins\dsh-root-temp-guard\index.mjs'
-      config:
-        tmpDirName: tmp
-```
+- profile patch 里会留下一条 `id: root-temp-guard` 的旧 `insert` 行，合成时排在 bundle 层之后；
+- 本地目录被删掉/移动后，或 npm 更新替换了包目录，该行指向的 `index.mjs` 就不存在；
+- 更新流程在「启用插件」阶段重新加载它失败 → 更新失败并回滚，回滚重装同版本也会失败。
 
-`<你>` 替换为实际用户名。desktop profile 的 `patchReload` 默认 `live`：**纯 `config` 改动会重新挂载生效；`index.mjs`/`lib/guard.mjs` 的代码改动受 Node ESM 模块缓存影响，需要重启 DeepSeek Harness**。
+处理：打开 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`，删除整段绝对路径的 `- insert:`（要保留配置就改成上面的 `- id: root-temp-guard` 覆盖形式），等 profile 重载后重新安装/更新。自查：插件列表里该行的模块名应为 `dsh-root-temp-guard`，出现 `file:///...` 就是还有残留。
 
-### 方式三：临时验证（不改任何 profile）
+旧版日志 `<插件目录>/state/root-temp-guard.log` 不会自动迁移；如果它还在，复制到 `~/.dsh/root-temp-guard/root-temp-guard.log` 即可（新版本默认日志在用户级状态目录，设置 `$DSH_HOME` 时随根目录变化）。
+
+### 本地开发（仅调试，不要写进 profile）
 
 ```powershell
-dsh headless --patch <含 root-temp-guard insert 的 yaml> "hello"
+dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 ```
+
+> 仅用于一次性的 `--patch` 调试；正式使用请从 npm 安装。
 
 ## 图形化设置页
 
 安装后 DSH Web 界面会加载本包的浏览器半侧（`dsh.client`），设置页有两个入口：
 
-- **设置 → 「根目录临时文件守卫」**（`settings.section`，DSH 0.3 的插件设置页席位）：**不要求把包安装为组合包**，按绝对路径手动插入的桌面 profile 也会出现；
+- **设置 → 「根目录临时文件守卫」**（`settings.section`，DSH 0.3 的插件设置页席位）：**不要求把包安装为组合包**，临时按路径挂载的调试 profile 也能打开；正式使用请从 npm 安装；
 - **插件页 → 已安装 → `dsh-root-temp-guard` → 行 `root-temp-guard` 的「配置」**（`plugins.row.config`）：仅以组合包安装时出现，和上面的设置页打开同一个表单。
 
 > 本插件不注册 `plugins.item`：DSH 把该列表保留给官方设置页（General / Models / Plugins …），第三方插件放在那里会被当作官方条目。
@@ -202,7 +202,7 @@ dsh headless --patch <含 root-temp-guard insert 的 yaml> "hello"
 - **组合包安装**（npm / profile 依赖）：优先走 **DSH Market 的公共更新 API v1**（`/dsh-market/api/v1`，能力探测后才启用）——它在安装后校验 pnpm 实际落盘的版本、等待发布冷却期、保留回滚点，并报告 `restartRequired` / `refreshRequired`；页面轮询 `operations` 显示进度，遇到会话忙碌时用 Market 的 `drain` 策略等待安全边界；Market 报告回滚点可用时提供「回滚此次更新」，其 `restart.supported` 为真时提供「重启 DSH」（桌面宿主由外壳管理重启，不显示）。Market 未安装或 API 不兼容时，回退到 `pluginManager.listVersions` + `updateBundle`（该回退路径现在会把 `failed` / `cancelled` 的真实失败如实报告，而不再误报为“需重启”）；接口字段已对照 dshmarket 1.88.3 的 `UPDATE-API-V1.md` 与实现核对。只有**运行中的代码就是 profile 的 `node_modules/<包>`** 时才走这条路径：绝对路径插入的行不会被误当成 npm 依赖去更新。
 - **目录安装**（非 Git、非组合包）：只报告 npm 上的最新版本，需要手动更新。
 
-所有网络与 Git 操作都有超时（registry 6s、`git fetch` 20s、`git pull` 90s），失败只写 `state/root-temp-guard.log` 的 `update.*` 行并在页面显示简短原因，不会阻塞设置页。
+所有网络与 Git 操作都有超时（registry 6s、`git fetch` 20s、`git pull` 90s），失败只写 `~/.dsh/root-temp-guard/root-temp-guard.log` 的 `update.*` 行并在页面显示简短原因，不会阻塞设置页。
 
 **安全边界**：路由 `/root-temp-guard/update` 仅在 Host `webServer` 绑定**回环地址**时注册；GET/POST 都要求 WebServer 已准入的 Peer（`auth: 'required'`），POST 还要求意图头 `x-root-temp-guard-update: 1` 与同源（或桌面 `dsh-app:`）Origin，并发更新直接拒绝。该功能不新增 Config 字段。npm 组合包路径直接调用 DSH Market 的同源 API，沿用 Market 自己的浏览器登录（cookie）与同源校验，本插件不额外持有凭据或新增认证通道。
 
@@ -220,11 +220,11 @@ dsh headless --patch <含 root-temp-guard insert 的 yaml> "hello"
 ## 验证
 
 ```powershell
-cd "$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"
-npm test                        # 82 个用例，含真实文件系统 quarantine、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
-npm run pack:check              # 直接问 npm 要真实打包清单：应为 20 个文件，含 cordis.patch.yml 与 locale/，不含 test/、docs/、state/
+cd <仓库检出目录>
+npm test                        # 105 个用例，含真实文件系统 quarantine、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
+npm run pack:check              # 直接问 npm 要真实打包清单：应为 22 个文件，含 cordis.patch.yml 与 locale/，不含 test/、docs/、state/
 npm run verify                  # 上面两步的合集；npm publish 前的 prepublishOnly 会自动执行它
-Get-Content state\root-temp-guard.log
+Get-Content "$env:USERPROFILE\.dsh\root-temp-guard\root-temp-guard.log"
 ```
 
 日志示例：

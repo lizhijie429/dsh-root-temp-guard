@@ -8,12 +8,13 @@
 
 A DSH host plugin that intercepts tool calls creating temporary directories/files in the workspace root, turning "keep temporary artifacts under one temp directory" from a **written convention** into an **enforced check**.
 
-**Install**: `dsh plugin --profile web add dsh-root-temp-guard` (published on npm; a local-directory install is also available, see [Install](#install))
+**Install**: `dsh plugin --profile web add dsh-root-temp-guard` (published on npm; the desktop app installs it from the Plugins page, see [Install](#install))
 
 > ⚠️ **Scope**: this is a **hygiene/convention guard**, not a security boundary. File tools are checked by an argument layer (early deny + monotonic guard) and a resolved-target layer; shell commands are matched heuristically. Do not rely on it against malicious behaviour — the real boundary is the DSH sandbox.
 
 ## What's new
 
+- **0.9.4**: the state directory moved out of the package — the debug log now defaults to the user-level `~/.dsh/root-temp-guard/root-temp-guard.log` (`$DSH_HOME` moves the root), so `npm`/`pnpm` updates no longer drop it; the install docs are now **npm-only**, the desktop app installs and updates from the Plugins page, and the absolute-path mount is demoted to local debugging with a “migrating from the old absolute-path install” note (the leftover row shadows the bundle row and makes updates fail at the enable step).
 - **0.9.3**: adapted to DSH **0.3.0-rc.4** — the workspace root is the session's current workspace boundary (`sandboxPolicy.resolve()`, which since 0.2.2-rc.4 follows `enter_worktree` and SDK directory moves); when that boundary lies inside a subdirectory of the session's original directory, it falls back to the original directory (`session.header.cwd`), so a project-root temp entry is neither missed nor confused with a legal write inside `tmp/`. The settings page is a **Settings → "Root temp guard"** section (`settings.section`; 0.3 has no `settings.plugins.tab` slot); the client dependency list drops the removed `@deepseek-ai/dsh-client-ui-settings-plugins` and names `@deepseek-ai/dsh-client-ui-settings-general`; `engines.dsh` widens to `>=0.2.1-0 <0.4.0-0` and `engines.node` follows DSH 0.3's Node `^24.22.3 || >=26.13.1`. **New in the settings page: an update panel** that checks npm / the Git upstream; a Git checkout updates with one click (`git pull --ff-only`); **an npm bundle goes through DSH Market's public update API v1** (post-install version verification, release-age wait, rollback, progress polling, drain), falling back to the plugin manager when the Market is absent; a plain directory install only reports the npm release. It keeps the earlier 0.9.3 fixes: the hook-order fix for a page mounted before the configuration arrives, `session/disposed` releasing the sweep counter (`quarantine.deferred` names the sessions still holding the root), and shell-expansion fragments being skipped.
 - **0.9.2**: the plugin-market index installs from **npm** and declares the `dev` category, the workspace / hygiene / settings labels and the GitHub-stars / npm-weekly-downloads sort keys, so the DSH Discover page can filter by label and sort by downloads or stars; the generator refuses to advertise a version that is not published yet.
 - **0.9.1**: a **Root temp guard** card under Plugins → "Built-in plugin configuration"; desktop profiles that insert the plugin by absolute path get the settings page too; Plugin Manager display metadata (icon plus English/Chinese title and description); an npm publish whitelist and a root `.npmignore`.
@@ -101,7 +102,7 @@ The `config:` block is entirely optional:
 | `quarantineDirName` | `_quarantine` | Sweep target directory (under `tmpDirName`); entries are moved, not deleted |
 | `reasonTemplate` | see above | Denial text; supports `{name}` and `{tmpDir}` |
 | `workspaceRoot` | empty | **When non-empty it wins over session resolution** (fixed root / multi-workspace deployments); absolute path recommended |
-| `logFile` | `<plugin dir>/state/root-temp-guard.log` | Install/deny/config-warning log; rotated once to `.1` when it exceeds 5 MB at mount |
+| `logFile` | `<state dir>/root-temp-guard.log` | Install/deny/config-warning log (default `~/.dsh/root-temp-guard/root-temp-guard.log`; `$DSH_HOME` moves the root); relative paths resolve against the state dir; rotated once to `.1` when it exceeds 5 MB at mount |
 
 Example — use `scratchpad` as the temp directory and observe in `warn` mode first:
 
@@ -117,31 +118,30 @@ Example — use `scratchpad` as the temp directory and observe in `warn` mode fi
 
 ## Install
 
-The plugin is a DSH **profile bundle**: `package.json` declares `dsh.bundle.patch` → `cordis.patch.yml`, so installing it makes DSH insert the `root-temp-guard` row automatically (defaults: `tmpDirName: tmp`, `quarantine: strict`). No manual patch edit required.
+The plugin is a DSH **profile bundle**: `package.json` declares `dsh.bundle.patch` → `cordis.patch.yml`, so installing it makes DSH insert the `root-temp-guard` row automatically (defaults: `tmpDirName: tmp`, `quarantine: strict`). No manual patch edit is required.
 
-### Option 1 — CLI install (CLI-managed profiles such as web/headless; recommended)
+> **The npm package is the only supported source.** Do **not** `insert` the plugin directory by absolute path into `cordis.patch.yml`: it ties the plugin to a local directory and, once the npm bundle is installed too, leaves an old row with the same id that shadows the bundle's row — every update then fails at the enable step (see “Migrating from the old absolute-path install” below).
 
-From npm (<https://www.npmjs.com/package/dsh-root-temp-guard>):
+### Desktop / web / headless
 
-```powershell
-dsh plugin --profile web add dsh-root-temp-guard
-```
+- **Desktop app**: **Plugins → Add plugin**, enter `dsh-root-temp-guard` (or install it from the plugin market); use the row's **Update** button for later versions.
+- **Web / headless / custom profiles**:
 
-Or from a local directory (development, or to track the repository; the plugin has no build step):
+  ```powershell
+  dsh plugin --profile web add dsh-root-temp-guard
+  ```
 
-```powershell
-dsh plugin --profile web add "file:$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"
-```
+  `dsh plugin add` installs the dependency and adds the package to the profile's `dsh.profile.bundles`; the bundled `cordis.patch.yml` is then loaded. Verify:
 
-`dsh plugin add` installs the dependency and adds the package to the profile's `dsh.profile.bundles`; the bundled `cordis.patch.yml` is then loaded. Verify:
+  ```powershell
+  dsh --profile web --dump-config | Select-String -Context 0,6 'dsh-root-temp-guard'
+  ```
 
-```powershell
-dsh --profile web --dump-config | Select-String -Context 0,6 'dsh-root-temp-guard'
-```
+  The dump should contain `- id: root-temp-guard`, `tmpDirName: tmp`, `quarantine: strict`.
 
-(Verified locally: after a `file:` install the dump contains `- id: root-temp-guard`, `tmpDirName: tmp`, `quarantine: strict`.)
+### Overriding defaults
 
-Override defaults from the profile's own `cordis.patch.yml` by id (this replaces that row's whole `config`):
+Override them from the profile's own `cordis.patch.yml` by id (this replaces that row's whole `config`):
 
 ```yaml
 - id: root-temp-guard
@@ -151,31 +151,31 @@ Override defaults from the profile's own `cordis.patch.yml` by id (this replaces
 
 > ⚠️ Override `config` only; **do not rename `id: root-temp-guard`**. The settings page namespace and the `plugins.row.config` key (`dsh-root-temp-guard#root-temp-guard`) are looked up by that id, so a renamed row makes the page report that no editable configuration is available.
 
-### Option 2 — Desktop profile (Electron-managed)
+### Migrating from the old absolute-path install (read this if an update fails)
 
-The desktop profile is owned by the Electron app; `dsh plugin` does not manage it. Insert the plugin by absolute path in `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`:
+Versions up to 0.9.3 told desktop users to `insert` the plugin directory by absolute path into the `desktop` profile. If that was done and an npm bundle was installed later:
 
-```yaml
-- insert:
-    - id: root-temp-guard
-      name: 'C:\Users\<you>\.dsh\plugins\dsh-root-temp-guard\index.mjs'
-      config:
-        tmpDirName: tmp
-```
+- the profile patch still contains an old `insert` row with `id: root-temp-guard`, composed after the bundle layer;
+- once the local directory is moved or deleted, or an npm update replaces the package directory, the `index.mjs` that row names no longer exists;
+- the update flow fails when it tries to enable the row, and the rollback reinstall fails the same way.
 
-Replace `<you>` with your user name. The desktop profile's `patchReload` defaults to `live`: **config-only changes remount live; code changes to `index.mjs`/`lib/guard.mjs` are affected by Node's ESM module cache and need a DeepSeek Harness restart.**
+Fix: open `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`, delete the whole absolute-path `- insert:` block (keep the configuration by converting it to the `- id: root-temp-guard` override shown above), let the profile reload, then reinstall or update. Self-check: the row's module name must be `dsh-root-temp-guard`; if it shows `file:///...`, a stale row is still there.
 
-### Option 3 — Temporary check without touching any profile
+The old log `<plugin dir>/state/root-temp-guard.log` is not migrated automatically; copy it to `~/.dsh/root-temp-guard/root-temp-guard.log` if it still exists (the new default lives in the user-level state directory, moved by `$DSH_HOME`).
+
+### Local development (debug only, never written into a profile)
 
 ```powershell
-dsh headless --patch <yaml containing the root-temp-guard insert> "hello"
+dsh headless --patch <temporary yaml containing the root-temp-guard insert> "hello"
 ```
+
+> Only for a one-off `--patch` debug run; install production copies from npm.
 
 ## Graphical settings page
 
 Once installed, the DSH Web client loads this package's browser half (`dsh.client`), with two entry points:
 
-- **Settings → "Root temp guard"** (`settings.section`, DSH 0.3's seat for a plugin's own settings page): it does **not** require installing the package as a bundle, so a desktop profile inserted by absolute path gets it too;
+- **Settings → "Root temp guard"** (`settings.section`, DSH 0.3's seat for a plugin's own settings page): it does **not** require installing the package as a bundle, so a temporary path-mounted debug profile gets it too; production installs come from npm;
 - **Plugins → Installed → `dsh-root-temp-guard` → the `root-temp-guard` row → Configure** (`plugins.row.config`): only for bundle installs; it opens the same form as the settings section.
 
 > This plugin does not register `plugins.item`: DSH reserves that list for the official settings pages (General / Models / Plugins …), where a third-party entry would be presented as an official one.
@@ -204,7 +204,7 @@ The settings page starts with a **Plugin update** panel. It checks once when the
 - **Bundle install** (npm / profile dependency): the preferred path is **DSH Market's public update API v1** (`/dsh-market/api/v1`, enabled only after capability detection) — it verifies the version pnpm actually placed on disk, waits out the registry release age, keeps a rollback point, and reports `restartRequired` / `refreshRequired`; the page polls `operations` for progress, uses the Market's `drain` policy when sessions are busy, offers **Roll back this update** when the Market reports a recovery point, and **Restart DSH** only when `restart.supported` is true (a Desktop-managed host owns restart itself and hides it). Without the Market (or with an incompatible API) it falls back to `pluginManager.listVersions` + `updateBundle` (that fallback now reports a real `failed` / `cancelled` outcome instead of claiming a restart is needed); the field shapes were cross-checked against dshmarket 1.88.3's `UPDATE-API-V1.md` and implementation. This path exists only when **the running code IS the profile's `node_modules/<package>`**, so an absolute-path row is never mistaken for the npm dependency.
 - **Directory install** (neither Git nor a bundle): it only reports the newest npm release; update manually.
 
-Every network and Git call is bounded (registry 6s, `git fetch` 20s, `git pull` 90s); failures only add `update.*` lines to `state/root-temp-guard.log` and show a short reason in the page, never blocking it.
+Every network and Git call is bounded (registry 6s, `git fetch` 20s, `git pull` 90s); failures only add `update.*` lines to `~/.dsh/root-temp-guard/root-temp-guard.log` and show a short reason in the page, never blocking it.
 
 **Security boundary**: the route `/root-temp-guard/update` registers only when the Host `webServer` binds a **loopback** address. Both GET and POST require the Peer the WebServer admitted (`auth: 'required'`); POST additionally requires the intent header `x-root-temp-guard-update: 1` and a same-origin (or Desktop `dsh-app:`) Origin, and concurrent updates are refused. The feature adds no Config field. The npm bundle path calls DSH Market's same-origin API directly and relies on the Market's own browser login (cookie) and origin checks; this plugin holds no extra credential and adds no authentication channel.
 
@@ -222,11 +222,11 @@ The package ships display metadata that the Plugin Manager and the plugin detail
 ## Verify
 
 ```powershell
-cd "$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"
-npm test                        # 82 cases, including real-filesystem quarantine, Config schema, client bundle, display metadata, release gate and promotion-asset tests
-npm run pack:check              # ask npm for the real packed list: 20 files, including cordis.patch.yml and locale/, excluding test/, docs/, state/
+cd <repository checkout>
+npm test                        # 105 cases, including real-filesystem quarantine, Config schema, client bundle, display metadata, release gate and promotion-asset tests
+npm run pack:check              # ask npm for the real packed list: 22 files, including cordis.patch.yml and locale/, excluding test/, docs/, state/
 npm run verify                  # both of the above; `npm publish` runs it through prepublishOnly
-Get-Content state\root-temp-guard.log
+Get-Content "$env:USERPROFILE\.dsh\root-temp-guard\root-temp-guard.log"
 ```
 
 Example log:

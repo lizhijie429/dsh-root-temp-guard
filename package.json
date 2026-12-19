@@ -1,6 +1,6 @@
 {
   "name": "dsh-root-temp-guard",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "DSH Host plugin: block tool calls that create temporary directories/files in the workspace root (including apply_patch), with a graphical settings page. Workspace root follows the session; temp dir name, deny patterns and denial text are configurable.",
   "type": "module",
   "sideEffects": [

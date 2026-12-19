@@ -44,6 +44,7 @@ import { fileURLToPath } from 'node:url'
 import { Config, currentConfigValue } from './lib/config.mjs'
 import { evaluate, evaluateTarget, normalizeConfig } from './lib/guard.mjs'
 import { createQuarantineWatcher } from './lib/quarantine.mjs'
+import { resolveStateDir } from './lib/state-dir.mjs'
 import { createUpdateController, registerUpdateRoute } from './lib/update.mjs'
 
 /** Cordis plugin name. */
@@ -67,8 +68,11 @@ const LOG_MAX_BYTES = 5 * 1024 * 1024
  */
 export function apply(ctx, rawConfig) {
   let log = () => {}
+  // The debug log must survive `pnpm`/`npm` updating the package, so its
+  // default lives under the DSH home instead of the installed plugin directory.
+  const stateDir = resolveStateDir()
   try {
-    const config = normalizeConfig(currentConfigValue(rawConfig) ?? {}, PLUGIN_DIR)
+    const config = normalizeConfig(currentConfigValue(rawConfig) ?? {}, stateDir)
     log = createLog(config.logFile)
     for (const message of config.warnings) {
       log(`config.warning ${message}`)
@@ -86,7 +90,7 @@ export function apply(ctx, rawConfig) {
      */
     const configNow = () => {
       try {
-        return normalizeConfig(currentConfigValue(rawConfig) ?? {}, PLUGIN_DIR)
+        return normalizeConfig(currentConfigValue(rawConfig) ?? {}, stateDir)
       } catch {
         return config
       }
