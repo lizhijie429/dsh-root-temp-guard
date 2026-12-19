@@ -36,7 +36,7 @@ const REQUIRED = [
   'lib/quarantine.mjs',
   'locale/en.json',
   'locale/zh.json',
-  'assets/icon.png',
+  'assets/icon.svg',
   'vendor/schemastery/index.mjs',
   'vendor/cosmokit/index.mjs',
   'README.md',

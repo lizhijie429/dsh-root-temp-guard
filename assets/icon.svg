@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img" aria-label="Root temp guard">
+  <defs>
+    <linearGradient id="rtg-folder" x1="10" y1="10" x2="26" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7CB7FF"/>
+      <stop offset="1" stop-color="#3E58D6"/>
+    </linearGradient>
+    <linearGradient id="rtg-clock" x1="19.6" y1="17.8" x2="26.4" y2="24.6" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#51CFDB"/>
+      <stop offset="1" stop-color="#108792"/>
+    </linearGradient>
+    <mask id="rtg-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36">
+      <rect width="36" height="36" fill="#FFFFFF"/>
+      <circle cx="22.9" cy="21.2" r="5.3" fill="#000000"/>
+    </mask>
+  </defs>
+  <path d="M9.4 9.3H13.5C14.2 9.3 14.9 9.6 15.4 10.1L17.2 11.9H26.6C28 11.9 29.1 13 29.1 14.4V24.9C29.1 26.3 28 27.4 26.6 27.4H9.4C8 27.4 6.9 26.3 6.9 24.9V11.8C6.9 10.4 8 9.3 9.4 9.3Z" fill="url(#rtg-folder)" mask="url(#rtg-gap)"/>
+  <circle cx="22.9" cy="21.2" r="4.05" fill="url(#rtg-clock)"/>
+  <path d="M22.9 18.6V21.2H25.4" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

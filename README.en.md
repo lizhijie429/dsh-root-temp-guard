@@ -225,7 +225,7 @@ The desktop app's embedded Web UI works the same way.
 
 The package ships display metadata that the Plugin Manager and the plugin details page read **without activating the bundle**:
 
-- the top-level `icon` in `package.json` → `assets/icon.png` (the `./icon` export points at the same file), so plugin rows and the details page show the plugin's own icon;
+- the top-level `icon` in `package.json` → `assets/icon.svg` (the `./icon` export points at the same file), so plugin rows and the details page show the plugin's own icon;
 - `meta.title` / `meta.description` in `locale/en.json` and `locale/zh.json`, chosen by the DSH interface language; missing fields fall back to the package name and the `package.json` description;
 - no `meta.detail` is declared, so the details page falls back to this README, as DSH documents;
 - this metadata affects the interface only. The denial text the model sees still comes from `reasonTemplate` (Chinese by default, see above).

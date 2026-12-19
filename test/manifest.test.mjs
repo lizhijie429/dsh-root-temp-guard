@@ -107,9 +107,9 @@ test('manifest declares the browser half for the graphical settings page', () =>
 test('manifest exposes the display metadata the Plugin Manager reads', () => {
   const pkg = JSON.parse(readFileSync(`${ROOT}/package.json`, 'utf8'))
   // A package-root plugin may declare `icon` at the top level; it wins over ./icon.
-  assert.equal(pkg.icon, './assets/icon.png')
-  assert.equal(pkg.exports?.['./icon'], './assets/icon.png')
-  assert.equal(readFileSync(`${ROOT}/assets/icon.png`).length < 256 * 1024, true)
+  assert.equal(pkg.icon, './assets/icon.svg')
+  assert.equal(pkg.exports?.['./icon'], './assets/icon.svg')
+  assert.equal(readFileSync(`${ROOT}/assets/icon.svg`).length < 256 * 1024, true)
   assert.equal(pkg.files.includes('assets'), true)
   // Locale metadata is read without activating the bundle, so both files must ship.
   assert.equal(pkg.exports?.['./locale/*.json'], './locale/*.json')
@@ -165,7 +165,7 @@ test('ci workflows run the same gates as the local verification', () => {
 })
 
 test('promotion assets and landing page exist', () => {
-  const assets = ['icon.png', 'plugin-card.png', 'settings-page.png']
+  const assets = ['icon.svg', 'plugin-card.png', 'settings-page.png']
   for (const name of assets) {
     assert.equal(readFileSync(`${ROOT}/assets/${name}`).length > 1000, true, `${name} missing or empty`)
   }
@@ -214,7 +214,7 @@ test('docs/index.json is a valid format-1 market index that installs from npm', 
   }
   assert.equal(Object.hasOwn(plugin.metadata.sortKeys ?? {}, 'npm_weekly_downloads'), true)
 
-  assert.equal(plugin.icon, 'icons/root-temp-guard.png')
+  assert.equal(plugin.icon, 'icons/root-temp-guard.svg')
   assert.equal(readFileSync(`${ROOT}/docs/${plugin.icon}`).length > 0, true)
 })
 
