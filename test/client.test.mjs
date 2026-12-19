@@ -205,6 +205,25 @@ test('settings page renders grouped sections with fields and a summary view', ()
   assert.equal(rendered.includes('"type":"h2"'), false)
 })
 
+test('field hints render as label tooltips backed by aria-describedby', () => {
+  const { registered, dictionaries } = mountClient(makeFormController(READY_VALUE))
+  const page = registered.find(entry => entry.options.name === 'plugins.row.config').component
+  const zh = dictionaries[0].dict.zh
+  const t = key => zh[key] ?? key
+  const form = {
+    state: { status: 'ready', writable: true, revision: 1, value: READY_VALUE },
+    mutate: async () => true,
+  }
+  const rendered = JSON.stringify(renderRow(page, { view: 'page', t, form }))
+  // The explanation moved from a hint line under the control into the label
+  // tooltip; the control keeps pointing at the same text for screen readers.
+  assert.match(rendered, /"className":"rtg-info"/)
+  assert.match(rendered, /"className":"rtg-tip","id":"root-temp-guard-enabled-hint","role":"tooltip"/)
+  assert.match(rendered, /"aria-describedby":"root-temp-guard-enabled-hint"/)
+  assert.equal(rendered.includes(zh.field_enabled_hint), true)
+  assert.equal(rendered.includes('"className":"rtg-hint"'), false)
+})
+
 test('settings page keeps its hook order across the loading → ready transition', () => {
   const { registered, react } = mountClient(makeFormController(READY_VALUE))
   const page = registered.find(entry => entry.options.name === 'plugins.row.config').component
@@ -379,4 +398,16 @@ test('settings page styles use only published alias theme tokens', () => {
   }
   // The old prefix never existed in 0.3; it forced light fallbacks in dark mode.
   assert.equal(css.includes('--dsw-color-'), false)
+})
+
+test('the settings cards stack one block per row inside the narrow settings panel', () => {
+  const match = CLIENT_SOURCE.match(/const CSS = `([\s\S]*?)`/)
+  assert.ok(match, 'the page must ship its stylesheet')
+  const grid = match[1].match(/\.rtg-grid \{[^}]*\}/)
+  assert.ok(grid, 'the page must ship its card-grid rule')
+  // The settings panel is roughly 580px wide while the viewport is not, so the
+  // old width media query never collapsed this grid and labels wrapped
+  // one character per line.
+  assert.match(grid[0], /grid-template-columns: minmax\(0, 1fr\)/)
+  assert.equal(grid[0].includes('repeat(2'), false)
 })
