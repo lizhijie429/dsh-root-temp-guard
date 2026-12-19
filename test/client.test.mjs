@@ -190,9 +190,12 @@ test('settings page renders grouped sections with fields and a summary view', ()
   for (const key of ['enabled', 'mode', 'tmpDirName', 'reasonTemplate']) {
     assert.match(rendered, new RegExp(`"key":"${key}"`))
   }
-  // The page follows the task-notifier layout: titled section cards with a hint.
-  assert.match(rendered, /"className":"rtg-section"/)
-  assert.match(rendered, /"className":"rtg-section-title"/)
+  // The page follows the Push Privacy Guard layout: titled cards in a grid,
+  // each with a one-line hint and label/control rows.
+  assert.match(rendered, /"className":"rtg-grid"/)
+  assert.match(rendered, /"className":"rtg-card"/)
+  assert.match(rendered, /"className":"rtg-card-title"/)
+  assert.match(rendered, /"className":"rtg-row"/)
   assert.match(rendered, /sections\.basics/)
   assert.match(rendered, /sections\.advanced/)
   // A page-level stylesheet carries the theme-token CSS.
@@ -242,7 +245,10 @@ test('settings section reads the shared configForms controller itself', () => {
   assert.equal(react.hooks.useState >= 1, true, 'the section subscribes to the shared form')
   // The Settings seat has no host-owned title above it, so the page supplies
   // its own header there.
-  assert.match(JSON.stringify(element.type(element.props)), /"type":"h2"/)
+  const rendered = JSON.stringify(element.type(element.props))
+  assert.match(rendered, /"type":"h2"/)
+  assert.match(rendered, /"className":"rtg-badge"/)
+  assert.match(rendered, /"className":"rtg-grid"/)
 })
 
 test('every field is grouped into exactly one section', () => {
@@ -291,6 +297,23 @@ test('a rejected save keeps the dirty draft instead of re-seeding it', () => {
   assert.equal(shouldReseedDraft(dirty, defaults, false), false)
   // Restore defaults must re-seed even though the draft is dirty.
   assert.equal(shouldReseedDraft(dirty, defaults, true), true)
+})
+
+test('a draft mounted before the form arrives is seeded from the first Host value', () => {
+  const { exports } = loadClientModule()
+  const { toDraft, changedOps, shouldSeedDraft, sameDraft, defaults } = exports.__settings
+  // The page mounted while `configForms` was loading: the draft holds defaults.
+  const unseeded = toDraft(undefined)
+  const hostValue = { ...defaults, tmpDirName: 'scratch', mode: 'warn' }
+  // Without an explicit seed, `changedOps` would show the defaults as edits.
+  assert.equal(changedOps(unseeded, hostValue).length > 0, true)
+  // The seed rule ignores a missing value and fires exactly once.
+  assert.equal(shouldSeedDraft(false, undefined), false)
+  assert.equal(shouldSeedDraft(false, hostValue), true)
+  assert.equal(shouldSeedDraft(true, hostValue), false)
+  // Seeding normalizes the draft without a spurious state update.
+  assert.equal(sameDraft(toDraft(hostValue), toDraft(hostValue)), true)
+  assert.equal(sameDraft(unseeded, toDraft(hostValue)), false)
 })
 
 test('validation rejects values the host would silently normalize away', () => {

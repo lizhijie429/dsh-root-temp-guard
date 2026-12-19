@@ -14,6 +14,7 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 ## What's new
 
+- **0.13.0**: rebuilt the settings page around the **Push Privacy Guard** UI — a hero with the title, subtitle and an “Applies live” badge; the six grouped cards now sit in a responsive two-column grid; fields use the privacy page's label-left/control-right rows (wide inputs such as the regex and denial text still span the full row) separated by dashed rules; a bottom “Save and apply” card collects Save / Discard changes / Restore defaults and the unsaved counter; save, failure and reset feedback is a bottom-right toast while field validation errors stay inline. The save mechanism, options and defaults are unchanged, and the page is still a React component registered in `settings.section` / `plugins.row.config` (no iframe).
 - **0.12.0**: removed the settings-page **Plugin update** panel and the `/root-temp-guard/update` route (including the DSH Market update API calls); update the plugin from the Plugins page or with `npm`. Configuration fields, defaults and enforcement are unchanged.
 - **0.11.0**: rebuilt the settings page around the task-notifier structure — the 15 options now live in six titled cards (basics, temp directory, deny rules, tool coverage, sweep, advanced) with a one-line hint each and a two-column field grid; values are validated per field before saving (single-segment directory names, compilable regexes, an absolute pinned root, whitespace-free tool names) with inline accessible errors; the footer shows an unsaved-change count and a Discard changes action, and save/reset outcomes are stated explicitly; styling now uses DSH 0.3's published `--dsw-alias-*` theme tokens (the old `--dsw-color-*` names do not exist in 0.3 and forced light colors in dark mode), and the Plugins row page no longer repeats the host's title and description. Configuration fields, defaults and the save mechanism are unchanged.
 - **0.10.1**: the UI display name drops “manager” and becomes **“Temp file”**. `ensureGitignore` no longer requires the workspace to be inside a Git repository: a non-Git directory also gets the root `.gitignore`, ready for a later `git init`. The package name, row id, configuration fields and other behavior are unchanged.
@@ -205,12 +206,13 @@ The desktop app's embedded Web UI works the same way.
 
 <p align="center">
   <img src="assets/settings-page.png" alt="Temp file graphical settings page" width="520"><br>
-  <sub>The 0.10 single-column page; 0.11 groups the same fields into six cards, with no behavior change</sub>
+  <sub>The 0.10 single-column page; 0.11 grouped the same fields into six cards and 0.13 adopted the privacy-check two-column layout (screenshot not refreshed)</sub>
 </p>
 
 - The page covers every option across six cards — Basics, Unified temp directory, Deny rules, Tool coverage, Turn-end sweep and Advanced: enabled switch, `deny`/`warn`, unified temp directory, sweep policy and target directory, extra allowed names, name regexes, extensions, extra file/shell tools, pinned root, log file and denial text;
+- Cards flow into two columns at host width; each field is one label-left/control-right row, long inputs (regexes, denial text) take the full row, and light/dark themes follow the `--dsw-alias-*` tokens;
 - Values are validated per field before saving: directory names must be a single path segment, name regexes must compile, a pinned root must be absolute, and tool names cannot contain whitespace; an invalid draft is never written to the profile, and the error appears under its field;
-- The footer shows the number of unsaved changes; **Discard changes** only drops the local draft, while **Restore defaults** clears that field's profile override (back to the inherited/default value);
+- The bottom “Save and apply” card shows the number of unsaved changes; **Discard changes** only drops the local draft, **Restore defaults** clears that field's profile override (back to the inherited/default value), and save/validation feedback appears as a bottom-right toast;
 - Saving goes through the DSH settings service (`ctx.configForms`) into the profile's Cordis patch; the Host `Config` schema is root-`.volatile()`, so **saved values apply immediately without a restart or remount**;
 - Styling uses only DSH's published `--dsw-alias-*` theme tokens, so light and dark themes are both followed; the Plugins row page omits the title and description the host already shows;
 - **Restart the host once after upgrading and refresh the page**: the browser half is loaded at startup, so the settings entry above appears only afterwards;
@@ -287,6 +289,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.13.0` | Settings page rebuilt around the Push Privacy Guard UI: hero with an “Applies live” badge, two-column card grid, label/control rows, bottom save card and toast feedback; options, defaults and the save mechanism are unchanged |
 | `0.12.0` | Removed the settings-page **Plugin update** panel and the `/root-temp-guard/update` route (including the DSH Market check/update/rollback/restart calls) with their copy and styles; update the plugin from the Plugins page or with `npm`; guards, sweep, temp-directory setup and configuration are unchanged |
 | `0.11.0` | Settings page rebuilt in the task-notifier structure: six titled cards with hints and a two-column grid, per-field validation, an unsaved-change count, Discard changes, and clearer save/reset feedback; styling moved to `--dsw-alias-*` theme tokens (fixing dark mode and duplicate row-page titles); a post-update re-check no longer drops the Restart / Rollback buttons |
 | `0.10.1` | UI display name drops “manager”, changing from “Temp file manager” to “Temp file”; `ensureGitignore` also writes the root `.gitignore` for non-Git workspaces; package name, row id and other behavior are unchanged |
