@@ -271,7 +271,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 ## Plugin market and community listings
 
 - **Project page (GitHub Pages)**: <https://lizhijie429.github.io/dsh-root-temp-guard/> — the four layers, the graphical settings page, and both installation modes on one page
-- **DSH plugin-market index (format 1)**: <https://lizhijie429.github.io/dsh-root-temp-guard/index.json>
+- **DSH plugin-market index (format 1)**: <https://lizhijie429.github.io/dsh-root-temp-guard/index.json>; the unified index for all three plugins: <https://lizhijie429.github.io/dsh-plugins/index.json>
   - Subscribe in DSH: **Plugins → Experimental plugins → enable "Custom plugin market" → "Discover" → "Add index source"**, then paste the URL
   - The index installs from **npm**: it lists every published, non-deprecated version that declares `dsh.bundle`, with that version's real publish time and `engines.dsh`; it also declares the `dev` category, the workspace / hygiene / settings labels and the `github_stars` + `npm_weekly_downloads` sort keys (a metric that cannot be read is omitted, as the format defines)
   - Regenerate: **`npm publish` first, then** `npm run market:index` — the script refuses to advertise a version the registry does not serve, and copies the icon into `docs/icons/`; committing `docs/` refreshes Pages automatically

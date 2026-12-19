@@ -269,7 +269,7 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 ## 插件市场与社区收录
 
 - **项目主页（GitHub Pages）**：<https://lizhijie429.github.io/dsh-root-temp-guard/> —— 一页了解四层拦截、图形化设置页与两种安装方式
-- **DSH 插件市场索引（format 1）**：<https://lizhijie429.github.io/dsh-root-temp-guard/index.json>
+- **DSH 插件市场索引（format 1）**：<https://lizhijie429.github.io/dsh-root-temp-guard/index.json>；作者三个插件的统一索引：<https://lizhijie429.github.io/dsh-plugins/index.json>
   - 在 DSH 中订阅：**插件 → 实验性插件 → 打开「自定义插件市场」→「发现」→「添加索引源」**，粘贴上面的地址
   - 索引从 **npm** 安装：列出所有未弃用、声明了 `dsh.bundle` 的已发布版本（含各自真实发布时间与 `engines.dsh`）；并声明分类 `dev`、标签（workspace / hygiene / settings）与排序键 `github_stars`、`npm_weekly_downloads`（指标读取失败时按格式省略该项）
   - 生成/更新：**先 `npm publish`，再** `npm run market:index`——脚本会拒绝把尚未发布的版本写进索引，并同时把图标复制到 `docs/icons/`；提交 `docs/` 后 Pages 自动刷新
