@@ -222,6 +222,39 @@ test('field hints render as label tooltips backed by aria-describedby', () => {
   assert.match(rendered, /"aria-describedby":"root-temp-guard-enabled-hint"/)
   assert.equal(rendered.includes(zh.field_enabled_hint), true)
   assert.equal(rendered.includes('"className":"rtg-hint"'), false)
+  // The bubble is fixed and script-placed: an icon-centred absolute bubble is
+  // clipped by the settings scroll pane as soon as the hint is wide.
+  assert.match(rendered, /\.rtg-tip \{ position: fixed/)
+  assert.match(rendered, /\.rtg-tip\[data-open\]/)
+  assert.doesNotMatch(rendered, /\.rtg-info:hover \.rtg-tip/)
+})
+
+test('a hint bubble is clamped to the viewport and flips below its icon', () => {
+  const { exports } = loadClientModule()
+  const { tipPlacement } = exports.__settings
+  const viewport = { width: 800, height: 600 }
+
+  // A wide hint on a short label near the left edge: centring it on the icon
+  // would push it past the pane edge, which used to cut the text off.
+  assert.deepEqual(
+    tipPlacement({ top: 240, bottom: 258, left: 40, width: 18 }, { width: 280, height: 54 }, viewport),
+    { left: 8, top: 176, placement: 'above', arrow: 41 },
+  )
+  // Near the right edge it moves left instead of overflowing the window.
+  assert.equal(
+    tipPlacement({ top: 240, bottom: 258, left: 760, width: 18 }, { width: 280, height: 54 }, viewport).left,
+    viewport.width - 280 - 8,
+  )
+  // The first row of a card has no room above the icon, so the bubble flips
+  // below it rather than being clipped at the top of the pane.
+  const flipped = tipPlacement({ top: 10, bottom: 28, left: 300, width: 18 }, { width: 280, height: 54 }, viewport)
+  assert.equal(flipped.placement, 'below')
+  assert.equal(flipped.top, 38)
+  // A window narrower than the bubble shrinks the placement box instead of
+  // letting the bubble run off-screen.
+  const narrow = tipPlacement({ top: 240, bottom: 258, left: 100, width: 18 }, { width: 280, height: 54 }, { width: 200, height: 600 })
+  assert.equal(narrow.left, 8)
+  assert.ok(narrow.arrow >= 14 && narrow.arrow <= 200 - 8 - 14)
 })
 
 test('settings page keeps its hook order across the loading → ready transition', () => {
@@ -393,7 +426,11 @@ test('settings page styles use only published alias theme tokens', () => {
   const css = match[1]
   const tokens = [...css.matchAll(/var\((--[a-z0-9-]+)/gi)].map(entry => entry[1])
   assert.equal(tokens.length > 0, true)
-  for (const token of tokens) {
+  // `--rtg-*` are page-local variables (the hint bubble's arrow offset); every
+  // colour and theme value must still come from the published alias set.
+  const themeTokens = tokens.filter(token => !token.startsWith('--rtg-'))
+  assert.equal(themeTokens.length > 0, true)
+  for (const token of themeTokens) {
     assert.match(token, /^--dsw-alias-/, `${token} is not a published DSH theme token`)
   }
   // The old prefix never existed in 0.3; it forced light fallbacks in dark mode.
