@@ -14,6 +14,7 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 ## What's new
 
+- **0.11.0**: rebuilt the settings page around the task-notifier structure — the 15 options now live in six titled cards (basics, temp directory, deny rules, tool coverage, sweep, advanced) with a one-line hint each and a two-column field grid; values are validated per field before saving (single-segment directory names, compilable regexes, an absolute pinned root, whitespace-free tool names) with inline accessible errors; the footer shows an unsaved-change count and a Discard changes action, and save/reset outcomes are stated explicitly; styling now uses DSH 0.3's published `--dsw-alias-*` theme tokens (the old `--dsw-color-*` names do not exist in 0.3 and forced light colors in dark mode), and the Plugins row page no longer repeats the host's title and description. It also fixes the post-update re-check dropping the Restart DSH / Rollback buttons. Configuration fields, defaults and the save mechanism are unchanged.
 - **0.10.1**: the UI display name drops “manager” and becomes **“Temp file”**. `ensureGitignore` no longer requires the workspace to be inside a Git repository: a non-Git directory also gets the root `.gitignore`, ready for a later `git init`. The package name, row id, configuration fields and other behavior are unchanged.
 - **0.10.0**: the UI display name is shortened from “Root temp guard” to **“Temp file manager”** (the package name, row id and settings namespace are unchanged, so upgrading needs no migration). **Automatic temp-directory setup**: on `turn/start` (and whenever a call is denied) the plugin checks the workspace root, creates the unified temp directory when missing, and adds `/<tmpDir>/` to the workspace-root `.gitignore` when no equivalent rule is present (non-Git directories are skipped); the `ensureTmpDir` / `ensureGitignore` toggles default to on and can be disabled on the settings page. Preparation is fail-open and logs only `prepare.*` lines; a pinned `workspaceRoot` is prepared at mount.
 - **0.9.4**: the state directory moved out of the package — the debug log now defaults to the user-level `~/.dsh/root-temp-guard/root-temp-guard.log` (`$DSH_HOME` moves the root), so `npm`/`pnpm` updates no longer drop it; the install docs are now **npm-only**, the desktop app installs and updates from the Plugins page, and the absolute-path mount is demoted to local debugging with a “migrating from the old absolute-path install” note (the leftover row shadows the bundle row and makes updates fail at the enable step).
@@ -203,12 +204,14 @@ The desktop app's embedded Web UI works the same way.
 
 <p align="center">
   <img src="assets/settings-page.png" alt="Temp file graphical settings page" width="520"><br>
-  <sub>The settings page: 15 fields, live saves, and "Reset to defaults" clears profile overrides</sub>
+  <sub>The 0.10 single-column page; 0.11 groups the same fields into six cards, with no behavior change</sub>
 </p>
 
-- The page covers every option: enabled switch, `deny`/`warn`, unified temp directory, sweep policy and target directory, extra allowed names, name regexes, extensions, extra file/shell tools, pinned root, log file and denial text;
+- The page covers every option across six cards — Basics, Unified temp directory, Deny rules, Tool coverage, Turn-end sweep and Advanced: enabled switch, `deny`/`warn`, unified temp directory, sweep policy and target directory, extra allowed names, name regexes, extensions, extra file/shell tools, pinned root, log file and denial text;
+- Values are validated per field before saving: directory names must be a single path segment, name regexes must compile, a pinned root must be absolute, and tool names cannot contain whitespace; an invalid draft is never written to the profile, and the error appears under its field;
+- The footer shows the number of unsaved changes; **Discard changes** only drops the local draft, while **Restore defaults** clears that field's profile override (back to the inherited/default value);
 - Saving goes through the DSH settings service (`ctx.configForms`) into the profile's Cordis patch; the Host `Config` schema is root-`.volatile()`, so **saved values apply immediately without a restart or remount**;
-- Reset clears that field's profile override (back to the inherited/default value);
+- Styling uses only DSH's published `--dsw-alias-*` theme tokens, so light and dark themes are both followed; the Plugins row page omits the title and description the host already shows;
 - **Restart the host once after upgrading and refresh the page**: the browser half is loaded at startup, so the settings entry above appears only afterwards;
 - headless / ACP profiles have no Web client, so they show no page; edit `cordis.patch.yml` as described below;
 - `vendor/` contains `@deepseek-ai/schemastery` and `@deepseek-ai/cosmokit` (MIT, see `vendor/README.md`), so a desktop profile inserted by absolute path with no `node_modules` still gets the schema without extra npm dependencies.
@@ -291,12 +294,13 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 - **DSH Hub**: <https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard> (third-party directory, synced from the repo/README)
 - **deepseekplugin.org**: auto-listed in the community directory at <https://deepseekplugin.org/plugins/submitted?slug=lizhijie429-2f-dsh-2d-root-2d-temp-2d-guard>; submission form: <https://deepseekplugin.org/submit>
 - **npm**: <https://www.npmjs.com/package/dsh-root-temp-guard> — published; `dsh plugin --profile web add dsh-root-temp-guard` works directly.
-- **Publish whitelist**: `files` in `package.json` decides what ships (20 runtime files); the root `.npmignore` is the backstop and takes over if `files` is removed or loosened.
+- **Publish whitelist**: `files` in `package.json` decides what ships (currently 23 runtime files; `npm run pack:check` lists them); the root `.npmignore` is the backstop and takes over if `files` is removed or loosened.
 
 ## Changelog
 
 | Version | Highlights |
 | --- | --- |
+| `0.11.0` | Settings page rebuilt in the task-notifier structure: six titled cards with hints and a two-column grid, per-field validation, an unsaved-change count, Discard changes, and clearer save/reset feedback; styling moved to `--dsw-alias-*` theme tokens (fixing dark mode and duplicate row-page titles); a post-update re-check no longer drops the Restart / Rollback buttons |
 | `0.10.1` | UI display name drops “manager”, changing from “Temp file manager” to “Temp file”; `ensureGitignore` also writes the root `.gitignore` for non-Git workspaces; package name, row id and other behavior are unchanged |
 | `0.10.0` | UI display name shortened to “Temp file manager”; automatic temp-directory setup: `ensureTmpDir`/`ensureGitignore` default to on and create `tmp/` plus a `/<tmpDir>/` entry in the repository-root `.gitignore` at turn start, on a denial and for a pinned root; preparation is fail-open, deduplicated and silent when it changes nothing |
 | `0.9.3` | Adapted to DSH 0.3.0-rc.4: the workspace root is the session's current boundary, widened back to the original directory when nested inside it; the settings page is a `settings.section`; the client dependency is `dsh-client-ui-settings-general` (0.3 removed `dsh-client-ui-settings-plugins`); `engines.dsh` → `>=0.2.1-0 <0.4.0-0`, `engines.node` → 24.22.3+; **a settings-page update check and online update** (`git pull --ff-only` for a checkout, DSH Market's public update API for an npm bundle, check-only for a directory install); plus the earlier 0.9.3 fixes (settings hook order, `session/disposed` releasing the sweep counter, shell-expansion fragments skipped, the format-1 `dist-tags` member removed from the market index) |

@@ -88,6 +88,17 @@ const READY_VALUE = {
   reasonTemplate: '',
 }
 
+/**
+ * Render the row page wrapper the way React would: the registered component
+ * returns a `SettingsPage` element, which is a plain function in this stub.
+ */
+function renderRow(component, props) {
+  const element = component(props)
+  if (element === null || typeof element !== 'object') return element
+  if (element.type?.name === 'SettingsPage') return element.type(element.props)
+  return element
+}
+
 /** Apply the client module against a mocked client context and return its registrations. */
 function mountClient(formController) {
   const { exports, react } = loadClientModule()
@@ -161,7 +172,7 @@ test('client bundle registers the settings section and the row page, never plugi
   assert.equal(typeof dictionaries[0].dict.en.field_enabled, 'string')
 })
 
-test('settings page renders fields and a summary view without a DOM', () => {
+test('settings page renders grouped sections with fields and a summary view', () => {
   const { registered } = mountClient(makeFormController(READY_VALUE))
   const page = registered.find(entry => entry.options.name === 'plugins.row.config').component
   const t = key => key
@@ -170,15 +181,25 @@ test('settings page renders fields and a summary view without a DOM', () => {
     mutate: async () => true,
   }
 
-  const summary = page({ view: 'summary', t, form })
+  const summary = renderRow(page, { view: 'summary', t, form })
   assert.equal(summary, 'summary')
 
-  const tree = page({ view: 'page', t, form })
+  const tree = renderRow(page, { view: 'page', t, form })
   assert.equal(tree.type, 'section')
   const rendered = JSON.stringify(tree)
-  assert.match(rendered, /"key":"mode"/)
-  assert.match(rendered, /"key":"tmpDirName"/)
-  assert.match(rendered, /"key":"reasonTemplate"/)
+  for (const key of ['enabled', 'mode', 'tmpDirName', 'reasonTemplate']) {
+    assert.match(rendered, new RegExp(`"key":"${key}"`))
+  }
+  // The page follows the task-notifier layout: titled section cards with a hint.
+  assert.match(rendered, /"className":"rtg-section"/)
+  assert.match(rendered, /"className":"rtg-section-title"/)
+  assert.match(rendered, /sections\.basics/)
+  assert.match(rendered, /sections\.advanced/)
+  // A page-level stylesheet carries the theme-token CSS.
+  assert.match(rendered, /--dsw-alias-border-l1/)
+  // The Plugins row page sits under the package name/description the host
+  // already renders, so it must not repeat the title and subtitle.
+  assert.equal(rendered.includes('"type":"h2"'), false)
 })
 
 test('settings page keeps its hook order across the loading → ready transition', () => {
@@ -189,22 +210,24 @@ test('settings page keeps its hook order across the loading → ready transition
   // First render: the Host settings document has not arrived yet. The page
   // must still call every hook, otherwise the later ready render throws
   // "Rendered more hooks than during the previous render" in the real client.
-  const loading = page({ view: 'page', t, form: undefined })
-  assert.equal(loading.type, 'p')
-  assert.equal(react.hooks.useState, 6)
-  assert.equal(react.hooks.useEffect, 2)
+  const loading = renderRow(page, { view: 'page', t, form: undefined })
+  assert.equal(loading.type, 'section')
+  assert.match(JSON.stringify(loading), /loading/)
+  const baseline = { ...react.hooks }
 
-  // Same instance, one render later: the form arrives.
+  // Same instance, one render later: the form arrives. The hook delta must be
+  // identical to the loading render instead of a fixed, brittle count.
   const form = { state: { status: 'ready', writable: true, revision: 1, value: READY_VALUE }, mutate: async () => true }
-  const ready = page({ view: 'page', t, form })
+  const ready = renderRow(page, { view: 'page', t, form })
   assert.equal(ready.type, 'section')
-  assert.equal(react.hooks.useState, 12)
-  assert.equal(react.hooks.useEffect, 4)
+  assert.equal(react.hooks.useState - baseline.useState, baseline.useState)
+  assert.equal(react.hooks.useEffect - baseline.useEffect, baseline.useEffect)
 
   // The unavailable branch (served but undecodable) also keeps the same count.
-  const broken = page({ view: 'page', t, form: { state: { status: 'ready', writable: true, revision: 2, value: undefined }, mutate: async () => true } })
-  assert.equal(broken.type, 'p')
-  assert.equal(react.hooks.useState, 18)
+  const beforeBroken = { ...react.hooks }
+  const broken = renderRow(page, { view: 'page', t, form: { state: { status: 'ready', writable: true, revision: 2, value: undefined }, mutate: async () => true } })
+  assert.equal(broken.type, 'section')
+  assert.equal(react.hooks.useState - beforeBroken.useState, baseline.useState)
 })
 
 test('settings section reads the shared configForms controller itself', () => {
@@ -213,9 +236,13 @@ test('settings section reads the shared configForms controller itself', () => {
   const section = registered.find(entry => entry.options.name === 'settings.section').component
   const element = section({ close: () => {} })
   assert.equal(element.type.name, 'SettingsPage')
+  assert.equal(element.props.showHeader, true)
   assert.equal(element.props.form.state.value.tmpDirName, 'tmp')
   assert.equal(typeof element.props.form.mutate, 'function')
   assert.equal(react.hooks.useState >= 1, true, 'the section subscribes to the shared form')
+  // The Settings seat has no host-owned title above it, so the page supplies
+  // its own header there.
+  assert.match(JSON.stringify(element.type(element.props)), /"type":"h2"/)
 })
 
 test('settings page shows the update panel and checks the Host route', async () => {
@@ -226,7 +253,7 @@ test('settings page shows the update panel and checks the Host route', async () 
     state: { status: 'ready', writable: true, revision: 1, value: READY_VALUE },
     mutate: async () => true,
   }
-  const tree = page({ view: 'page', t, form })
+  const tree = renderRow(page, { view: 'page', t, form })
   assert.match(JSON.stringify(tree), /update_title/)
 
   const buttons = []
@@ -252,6 +279,119 @@ test('settings page shows the update panel and checks the Host route', async () 
   } finally {
     globalThis.fetch = original
   }
+})
+
+test('every field is grouped into exactly one section', () => {
+  const { exports } = loadClientModule()
+  const { fields, sections } = exports.__settings
+  assert.ok(Array.isArray(fields) && fields.length === 15)
+  const grouped = sections.flatMap(section => section.fields)
+  assert.equal(grouped.length, fields.length)
+  assert.equal(new Set(grouped).size, grouped.length)
+  assert.deepEqual([...grouped].sort(), fields.map(field => field.key).sort())
+  for (const section of sections) {
+    assert.equal(typeof section.id, 'string')
+    assert.equal(section.fields.length > 0, true)
+  }
+})
+
+test('draft parsing uses host defaults and reports only real changes', () => {
+  const { exports } = loadClientModule()
+  const { toDraft, changedOps, defaults } = exports.__settings
+
+  const empty = toDraft(undefined)
+  assert.equal(empty.tmpDirName, 'tmp')
+  assert.equal(empty.ensureTmpDir, true)
+  assert.equal(empty.mode, 'deny')
+  assert.equal(empty.denyNamePatterns.split('\n').length, 1)
+  // Rendering the defaults must not look like unsaved edits over a missing form.
+  assert.deepEqual(changedOps(empty, undefined), [])
+  assert.deepEqual(changedOps(toDraft(defaults), defaults), [])
+
+  const edited = { ...empty, tmpDirName: 'scratch', allowRootNames: 'build-tmp\ncache-tmp' }
+  assert.deepEqual(changedOps(edited, undefined), [
+    { op: 'set', path: ['tmpDirName'], value: 'scratch' },
+    { op: 'set', path: ['allowRootNames'], value: ['build-tmp', 'cache-tmp'] },
+  ])
+})
+
+test('a rejected save keeps the dirty draft instead of re-seeding it', () => {
+  const { exports } = loadClientModule()
+  const { toDraft, shouldReseedDraft, defaults } = exports.__settings
+  const base = toDraft(defaults)
+  const dirty = { ...base, tmpDirName: 'scratch' }
+
+  // A landed save leaves the draft equal to the Host value: re-seed (normalizes).
+  assert.equal(shouldReseedDraft(dirty, { ...defaults, tmpDirName: 'scratch' }, false), true)
+  // A rejected save (or a conflict reload) leaves it dirty: keep the edits.
+  assert.equal(shouldReseedDraft(dirty, defaults, false), false)
+  // Restore defaults must re-seed even though the draft is dirty.
+  assert.equal(shouldReseedDraft(dirty, defaults, true), true)
+})
+
+test('validation rejects values the host would silently normalize away', () => {
+  const { exports } = loadClientModule()
+  const { toDraft, validateDraft } = exports.__settings
+  const t = key => key
+  const base = toDraft(undefined)
+  assert.equal(validateDraft(base, t).ok, true)
+
+  const invalid = {
+    ...base,
+    tmpDirName: 'tmp/child',
+    quarantineDirName: '..',
+    denyNamePatterns: '^(ok)$\n(unclosed',
+    workspaceRoot: 'relative/root',
+    extraWriteTools: 'my tool',
+  }
+  const result = validateDraft(invalid, t)
+  assert.equal(result.ok, false)
+  for (const key of ['tmpDirName', 'quarantineDirName', 'denyNamePatterns', 'workspaceRoot', 'extraWriteTools']) {
+    assert.equal(typeof result.errors[key], 'string', `${key} must report an error`)
+  }
+  // A Windows drive path and a POSIX path are both acceptable roots.
+  for (const workspaceRoot of ['C:\\work\\repo', '/home/me/repo', '\\\\server\\share']) {
+    assert.equal(validateDraft({ ...base, workspaceRoot }, t).ok, true, workspaceRoot)
+  }
+})
+
+test('settings copy covers every section, hint and field in both languages', () => {
+  const { dictionaries, exports } = mountClient(makeFormController(READY_VALUE))
+  const { fields, sections } = exports.__settings
+  for (const language of ['zh', 'en']) {
+    const dict = dictionaries[0].dict[language]
+    for (const section of sections) {
+      assert.equal(typeof dict[`sections.${section.id}`], 'string', `${language} sections.${section.id}`)
+      assert.equal(typeof dict[`sectionHints.${section.id}`], 'string', `${language} sectionHints.${section.id}`)
+    }
+    for (const field of fields) {
+      assert.equal(typeof dict[`field_${field.key}`], 'string', `${language} field_${field.key}`)
+      assert.equal(typeof dict[`field_${field.key}_hint`], 'string', `${language} field_${field.key}_hint`)
+    }
+    for (const key of ['save', 'saving', 'discard', 'reset', 'saved', 'invalid', 'unsaved', 'footer']) {
+      assert.equal(typeof dict[key], 'string', `${language} ${key}`)
+    }
+  }
+})
+
+test('Chinese and English dictionaries expose the same keys', () => {
+  const { dictionaries } = mountClient(makeFormController(READY_VALUE))
+  const zhKeys = Object.keys(dictionaries[0].dict.zh).sort()
+  const enKeys = Object.keys(dictionaries[0].dict.en).sort()
+  assert.deepEqual(enKeys, zhKeys)
+})
+
+test('settings page styles use only published alias theme tokens', () => {
+  const match = CLIENT_SOURCE.match(/const CSS = `([\s\S]*?)`/)
+  assert.ok(match, 'the page must ship its stylesheet')
+  const css = match[1]
+  const tokens = [...css.matchAll(/var\((--[a-z0-9-]+)/gi)].map(entry => entry[1])
+  assert.equal(tokens.length > 0, true)
+  for (const token of tokens) {
+    assert.match(token, /^--dsw-alias-/, `${token} is not a published DSH theme token`)
+  }
+  // The old prefix never existed in 0.3; it forced light fallbacks in dark mode.
+  assert.equal(css.includes('--dsw-color-'), false)
 })
 
 test('market helpers use the dsh-market v1 update API', async () => {
@@ -355,7 +495,7 @@ test('a bundle install prefers the Market check when its API is available', asyn
     state: { status: 'ready', writable: true, revision: 1, value: READY_VALUE },
     mutate: async () => true,
   }
-  const tree = page({ view: 'page', t, form })
+  const tree = renderRow(page, { view: 'page', t, form })
   const buttons = []
   walk(tree, node => {
     if (node?.type === 'button') buttons.push(node)

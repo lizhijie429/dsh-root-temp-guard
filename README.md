@@ -14,6 +14,7 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 
 ## 版本亮点
 
+- **0.11.0**：设置页按「任务通知」的结构重做——15 项配置分入 6 张分组卡片（基本、临时目录、拦截规则、工具覆盖、清扫、高级），每张卡片带一句说明，字段按两列排布；保存前逐字段校验（目录名必须是单层目录、正则必须可编译、固定根目录必须是绝对路径、工具名不能含空白），错误就地标红并带无障碍描述；底部显示未保存修改数，并新增「放弃修改」，保存成功 / 失败 / 恢复默认都有明确提示；样式改用 DSH 0.3 发布的 `--dsw-alias-*` 主题令牌（旧的 `--dsw-color-*` 在 0.3 中不存在，深色模式会退回浅色），插件行配置页也不再重复宿主已显示的标题与描述。顺带修复更新完成后重新检查会丢掉「重启 DSH / 回滚」按钮的问题。配置项、默认值与保存机制不变。
 - **0.10.1**：界面显示名再去掉「管理」，改为 **「临时文件」**（英文 `Temp file`）。`ensureGitignore` 不再要求工作区已经是 Git 仓库：非 Git 目录也会写入根 `.gitignore`，之后 `git init` 即可生效。包名、行 id、配置项与其余行为不变。
 - **0.10.0**：界面显示名由「根目录临时文件守卫」缩短为 **「临时文件管理」**（英文 `Temp file manager`；包名、行 id、设置命名空间均不变，升级无需迁移）。新增**临时目录自动准备**：`turn/start`（以及任意一次拦截发生时）检查工作区根目录，缺少统一临时目录就创建，并在工作区根目录的 `.gitignore` 中补上 `/<tmpDir>/`（已有等价规则不重复写、非 Git 目录跳过）；两个开关 `ensureTmpDir`、`ensureGitignore` 默认开启，可在设置页关闭。准备过程 fail-open，只记录 `prepare.*` 日志；配置了固定 `workspaceRoot` 时挂载即准备。
 - **0.9.4**：状态目录移出安装包——调试日志改到用户级 `~/.dsh/root-temp-guard/root-temp-guard.log`（设置 `$DSH_HOME` 时随根目录变化），`npm`/`pnpm` 更新不再清掉日志；安装文档改为 **npm 唯一来源**，桌面端用插件页安装/更新，绝对路径挂载降级为仅本地调试，并补充“从旧版绝对路径安装迁移”的排障说明（旧行会覆盖 bundle 行，使更新停在启用阶段）。
@@ -201,12 +202,14 @@ dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 
 <p align="center">
   <img src="assets/settings-page.png" alt="临时文件图形化设置页" width="520"><br>
-  <sub>图形化设置页：15 项配置，保存即生效，「恢复默认」清除 profile 覆盖</sub>
+  <sub>0.10 版的单列设置页；0.11 起改为 6 张分组卡片，字段与保存行为不变</sub>
 </p>
 
-- 页面覆盖全部配置项：启用开关、`deny`/`warn`、统一临时目录与自动准备开关、清扫策略与目标目录、额外放行名、名称正则、扩展名、额外文件/命令工具、固定根目录、日志与拒绝文案；
+- 页面覆盖全部配置项，并分入「基本设置 / 统一临时目录 / 拦截规则 / 工具覆盖 / 回合结束清扫 / 高级」6 张卡片：启用开关、`deny`/`warn`、统一临时目录与自动准备开关、清扫策略与目标目录、额外放行名、名称正则、扩展名、额外文件/命令工具、固定根目录、日志与拒绝文案；
+- 保存前做逐字段校验：目录名必须是单层目录、名称正则必须能编译、固定根目录必须是绝对路径、额外工具名不能含空白；不合法时不会写入 profile，错误显示在对应字段下方；
+- 底部显示未保存修改数；「放弃修改」只丢弃当前草稿，「恢复默认」清除该字段的 profile 覆盖层（回到继承值/默认值）；
 - 保存通过 DSH 设置服务（`ctx.configForms`）写入 profile 的 Cordis patch；Host `Config` schema 根节点是 `.volatile()`，**保存后立即生效，无需重启或重挂载**；
-- 「恢复默认」会清除该字段的 profile 覆盖层（回到继承值/默认值）；
+- 样式只使用 DSH 发布的 `--dsw-alias-*` 主题令牌，浅色 / 深色模式都跟随宿主；插件行配置页自动省略标题和描述，避免与插件页已有内容重复；
 - **升级后需要重启一次宿主并刷新页面**：浏览器半侧在启动时加载，之后才会出现上面的设置页/配置入口；
 - headless / ACP 等没有 Web 客户端的 profile 不显示设置页，仍按下文的 `cordis.patch.yml` 编辑；
 - `vendor/` 内置了 `@deepseek-ai/schemastery` 与 `@deepseek-ai/cosmokit`（MIT，见 `vendor/README.md`），因此按绝对路径插入、没有 `node_modules` 的桌面 profile 也能提供 schema，无需额外 npm 依赖。
@@ -289,12 +292,13 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 - **DSH Hub**：<https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard>（第三方目录，按仓库/README 自动同步）
 - **deepseekplugin.org**：已自动收录到社区目录：<https://deepseekplugin.org/plugins/submitted?slug=lizhijie429-2f-dsh-2d-root-2d-temp-2d-guard>；提交入口 <https://deepseekplugin.org/submit>
 - **npm**：<https://www.npmjs.com/package/dsh-root-temp-guard> —— 已发布，可直接 `dsh plugin --profile web add dsh-root-temp-guard`
-- **打包白名单**：发行内容由 `package.json` 的 `files` 决定（20 个运行时文件）；根 `.npmignore` 作为后备，一旦 `files` 被移除或放宽即接管打包规则
+- **打包白名单**：发行内容由 `package.json` 的 `files` 决定（当前 23 个运行时文件，`npm run pack:check` 会列出）；根 `.npmignore` 作为后备，一旦 `files` 被移除或放宽即接管打包规则
 
 ## 版本记录
 
 | 版本 | 主要内容 |
 | --- | --- |
+| `0.11.0` | 设置页按「任务通知」重做为 6 张分组卡片（含说明与两列字段），新增逐字段校验、未保存计数、「放弃修改」与更明确的保存/恢复提示；样式改用 `--dsw-alias-*` 主题令牌，修复深色模式与插件行标题重复；修复更新完成后重新检查丢掉「重启 / 回滚」按钮 |
 | `0.10.1` | 界面显示名去掉「管理」，由「临时文件管理」改为「临时文件」（`Temp file`）；`ensureGitignore` 对非 Git 工作区也写入根 `.gitignore`；包名、行 id 与其余行为不变 |
 | `0.10.0` | 界面显示名改为「临时文件管理」（`Temp file manager`）；新增临时目录自动准备：`ensureTmpDir`/`ensureGitignore` 默认开启，`turn/start`、拦截命中与固定根挂载时创建 `tmp/`，并在 Git 仓库根 `.gitignore` 补 `/<tmpDir>/`；准备过程 fail-open、并发去重、无变化时静默 |
 | `0.9.3` | 适配 DSH 0.3.0-rc.4：工作区根目录以会话当前边界为准、嵌套在原目录内时回退；设置页入口改为 `settings.section`；客户端依赖改为 `dsh-client-ui-settings-general`（0.3 删除 `dsh-client-ui-settings-plugins`）；`engines.dsh` → `>=0.2.1-0 <0.4.0-0`、`engines.node` → 24.22.3+；**设置页新增更新检查与在线更新**（Git `git pull --ff-only`、npm 组合包经 DSH Market 公共更新 API、目录安装仅检查）；并含设置页 Hook 顺序、`session/disposed` 释放清扫计数、shell 展开片段跳过、市场索引去掉 format 1 未定义的 `dist-tags` |
