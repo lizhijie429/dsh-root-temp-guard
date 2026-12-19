@@ -163,13 +163,9 @@
 
   <section class="wrap">
     <div class="shots">
-      <figure class="shot" style="margin:0">
-        <img src="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/plugin-card.png" alt="Plugins page card">
-        <figcaption><span class="zh">插件页「内置插件配置」入口，绝对路径插入的桌面 profile 也会出现</span><span class="en">Plugins → Built-in plugin configuration, also for absolute-path desktop profiles</span></figcaption>
-      </figure>
       <figure class="shot" style="margin:0" id="settings">
         <img src="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/settings-page.png" alt="Graphical settings page">
-        <figcaption><span class="zh">图形化设置页：13 项配置，保存即生效，可恢复默认</span><span class="en">13 fields, live saves, reset-to-defaults clears profile overrides</span></figcaption>
+        <figcaption><span class="zh">设置 →「根目录临时文件守卫」：13 项配置，保存即生效，可恢复默认；已安装为组合包时也可从插件行的「配置」打开</span><span class="en">Settings → "Root temp guard": 13 fields, live saves, reset-to-defaults clears profile overrides; installed bundles can open the same form from the row's Configure</span></figcaption>
       </figure>
     </div>
   </section>
@@ -187,6 +183,7 @@
       <div class="card"><div class="ico">4</div><h3><span class="zh">回合结束清扫</span><span class="en">Turn-end sweep</span></h3><p><span class="zh">把本轮新增的根目录临时项移动到 <code>tmp/_quarantine/</code>，可人工恢复；并发回合延迟到最后回合。</span><span class="en">New root temp entries move to <code>tmp/_quarantine/</code> for manual recovery; concurrent turns defer to the last one.</span></p></div>
       <div class="card"><div class="ico">⚙</div><h3><span class="zh">实时配置</span><span class="en">Live config</span></h3><p><span class="zh">根 <code>.volatile()</code> Config schema，设置页保存后无需重启；转 warn 只看日志。</span><span class="en">Root <code>.volatile()</code> Config schema; saves apply without a restart, and warn mode logs instead of denying.</span></p></div>
       <div class="card"><div class="ico">◎</div><h3><span class="zh">会话根感知</span><span class="en">Session-root aware</span></h3><p><span class="zh">工作区根目录来自当前会话，换项目自动生效；只有显式配置时才固定根目录。</span><span class="en">The workspace root comes from the session, so switching projects just works; pin it only explicitly.</span></p></div>
+      <div class="card"><div class="ico">↻</div><h3><span class="zh">更新检查</span><span class="en">Update check</span></h3><p><span class="zh">设置页显示已安装/最新版本；Git 检出可一键 <code>git pull --ff-only</code>，npm 组合包经 DSH Market 更新 API（校验版本、可回滚）。</span><span class="en">The settings page shows the installed and latest versions; a Git checkout updates with one click (<code>git pull --ff-only</code>), and an npm bundle goes through DSH Market's update API (version verified, rollback available).</span></p></div>
     </div>
     <div class="note" style="margin-top:16px">
       <span class="zh"><strong>定位说明：</strong>这是卫生/约定守卫，不是安全边界；命令类只做启发式匹配，真正的边界是 DSH 沙箱。</span>
@@ -196,7 +193,7 @@
 
   <section class="wrap">
     <h2><span class="zh">工作方式</span><span class="en">How it works</span></h2>
-    <div class="flow"><span class="dim">// DSH 0.2.2 tool pipeline</span><br>
+    <div class="flow"><span class="dim">// DSH 0.3.0 tool pipeline</span><br>
 tools/pre-execute <span class="dim">→</span> ctx.tools.guard() <span class="dim">→</span> execute<br>
 &nbsp;&nbsp;write / edit / str_replace_editor / apply_patch <span class="dim">→</span> fs.resolve <span class="dim">→</span> fs/write-intent | fs/edit-intent <span class="dim">→</span> ctx.fs<br>
 &nbsp;&nbsp;session/event turn/start · turn/end <span class="dim">→</span> quarantine sweep</div>
@@ -220,7 +217,7 @@ tools/pre-execute <span class="dim">→</span> ctx.tools.guard() <span class="di
       name: '&lt;用户目录&gt;\.dsh\plugins\dsh-root-temp-guard\index.mjs'
       config:
         tmpDirName: tmp</pre>
-        <p style="margin-top:10px"><span class="zh">代码改动后重启一次；设置页卡片随后出现。</span><span class="en">Restart once after code changes; the settings card then appears.</span></p>
+        <p style="margin-top:10px"><span class="zh">代码改动后重启一次并刷新页面；设置页入口随后出现。</span><span class="en">Restart once after code changes and refresh the page; the settings entry then appears.</span></p>
       </div>
     </div>
   </section>

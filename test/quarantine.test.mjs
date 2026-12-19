@@ -99,6 +99,39 @@ test('quarantine: a missing baseline skips the sweep instead of moving everythin
   assert.equal(await exists(path.join(root, '_tmp_new')), true)
 })
 
+test('quarantine: a session disposed mid-turn releases the root for the next sweep', async t => {
+  const root = await fixture(t)
+  const { watcher, logs, session } = makeWatcher(root)
+  const abandoned = { id: 'session-abandoned', header: { cwd: root } }
+
+  await watcher.onSessionEvent(session, event('turn/start'))
+  await watcher.onSessionEvent(abandoned, event('turn/start'))
+  await mkdir(path.join(root, '_tmp_leak'))
+
+  // The first turn ends while the other session is still active: nothing moves,
+  // and the deferred line names the session that keeps the root busy.
+  await watcher.onSessionEvent(session, event('turn/end'))
+  assert.equal(await exists(path.join(root, '_tmp_leak')), true)
+  assert.equal(
+    logs.some(line => line.startsWith('quarantine.deferred') && line.includes('cause=turn') && line.includes('session-abandoned')),
+    true,
+  )
+
+  // The abandoned session never emits turn/end; dispose must release it,
+  // otherwise every later sweep on this root stays deferred forever.
+  await watcher.onSessionDisposed(abandoned)
+  assert.equal(await exists(path.join(root, '_tmp_leak')), false)
+  assert.equal(logs.some(line => line.startsWith('quarantine.moved')), true)
+})
+
+test('quarantine: disposing a session without a tracked turn is a no-op', async t => {
+  const root = await fixture(t)
+  const { watcher, logs } = makeWatcher(root)
+  const value = await watcher.onSessionDisposed({ id: 'never-started', header: { cwd: root } })
+  assert.equal(value, undefined)
+  assert.deepEqual(logs, [])
+})
+
 test('quarantine: dispose clears pending turns', async t => {
   const root = await fixture(t)
   const { watcher, session } = makeWatcher(root)

@@ -100,6 +100,16 @@ test('I1: shell content values are not treated as paths (no false positives)', (
   assert.equal(check('pwsh', { command: 'mkdir "my scratch dir"' }), undefined)
 })
 
+test('I5: shell expansion fragments are unknowable, not literal root paths', () => {
+  // Both shapes denied real calls in the audit log: a variable target and a
+  // `tmp-…` pipeline expression were once resolved as literal root entries.
+  assert.equal(check('pwsh', { command: 'Set-Content -Path "$pom.bak" -Value hi' }), undefined)
+  assert.equal(check('bash', { command: 'tee "tmp-pointing=$(($links | head -1))"' }), undefined)
+  assert.equal(check('bash', { command: 'mkdir "${TARGET}"' }), undefined)
+  // A plain literal operand is still inspected.
+  assert.match(check('bash', { command: 'tee _tmp_plain.log' }), /_tmp_plain\.log/)
+})
+
 test('I1/I2: shell path operands and POSIX verbs are covered', () => {
   assert.match(check('pwsh', { command: 'Out-File -FilePath build.log' }), /build\.log/)
   assert.match(check('pwsh', { command: 'Set-Content -Path _tmp_x.log -Value hi' }), /_tmp_x\.log/)

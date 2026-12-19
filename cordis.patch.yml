@@ -6,6 +6,11 @@
 # block) to keep the plugin default, or override the row from the profile's own
 # `cordis.patch.yml` by targeting `id: root-temp-guard`.
 #
+# Do NOT rename this row id: it is also the settings namespace, the
+# `settings.section` id and the `plugins.row.config` key component
+# (`<package>#<row id>`), so a profile that changes it makes the graphical
+# settings page report "no editable configuration".
+#
 # Full option list: README.md → 配置.
 - insert:
     - id: root-temp-guard

@@ -11,11 +11,20 @@
  *   2. `fs/write-intent` / `fs/edit-intent` waterfalls — after DSH resolved the
  *      target path (cwd applied, realpath identity known), so symlinks/junctions
  *      under an allowed temp dir cannot hide a root-level temp entry;
- *   3. turn-end quarantine sweep (`session/event`) for shell bypasses.
+ *   3. turn-end quarantine sweep (`session/event`) for shell bypasses, released
+ *      also on `session/disposed` so a session that ends mid-turn cannot keep
+ *      the root's active-turn counter above zero.
  *
- * Root boundary comes from the session (`sandboxPolicy`), unless the deployment
+ * The Web settings page also gets one Host route (`/root-temp-guard/update`)
+ * that reports the installed version, checks the registry or the Git upstream,
+ * and performs the update on request; `lib/update.mjs` owns that logic.
+ *
+ * Root boundary is the session's current workspace boundary
+ * (`sandboxPolicy.resolve().workspaceRoot`, widened to the session's original
+ * directory when the Host moved it into a subdirectory), unless the deployment
  * pins it with `config.workspaceRoot`; temp dir name, deny patterns, denied
  * extensions, denial text, mode (deny/warn) and extra tools are configuration.
+ * See {@link resolveContext} for the exact rule.
  *
  * Design notes:
  *   - fail-open: any internal error allows the call and writes a log line;
@@ -30,11 +39,12 @@
  */
 
 import { appendFileSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import path, { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Config, currentConfigValue } from './lib/config.mjs'
 import { evaluate, evaluateTarget, normalizeConfig } from './lib/guard.mjs'
 import { createQuarantineWatcher } from './lib/quarantine.mjs'
+import { createUpdateController, registerUpdateRoute } from './lib/update.mjs'
 
 /** Cordis plugin name. */
 export const name = 'root-temp-guard'
@@ -99,7 +109,21 @@ export function apply(ctx, rawConfig) {
       return value
     }
 
-    /** Root boundary + current working directory for one call. */
+    /**
+     * Root boundary + current working directory for one call.
+     *
+     * `sandboxPolicy.resolve({ session }).workspaceRoot` is DSH's workspace
+     * boundary, and since 0.2.2-rc.4 it is the Session's CURRENT directory (the
+     * checkout it works in), so it follows `enter_worktree`/`exit_worktree` and
+     * SDK directory moves — exactly the directory whose root-level temp entries
+     * this guard must judge. One correction keeps the historical contract:
+     * when the Host moved the Session into a SUBDIRECTORY of its original
+     * directory, the boundary is widened back to that original directory
+     * (`session.header.cwd`), because judging against the subdirectory would
+     * both miss temp entries created at the project root and wrongly deny legal
+     * writes below the configured `tmp/` directory. A boundary that is not
+     * nested inside the original directory (a worktree) is used as-is.
+     */
     const resolveContext = exec => {
       const session = exec?.agent?.session
       const cwd = resolveCwd(ctx, session)
@@ -108,18 +132,27 @@ export function apply(ctx, rawConfig) {
       if (current.workspaceRoot.length > 0) return { root: current.workspaceRoot, cwd }
       if (session === undefined) return { root: undefined, cwd } // agentless: no workspace to judge
 
-      let root = ''
+      const headerRoot =
+        typeof session.header?.cwd === 'string' && session.header.cwd.length > 0 ? session.header.cwd : ''
+      let policyRoot = ''
       try {
         const policy = ctx.get('sandboxPolicy')
         if (policy !== undefined && typeof policy.resolve === 'function') {
           const resolved = policy.resolve({ session })
           if (typeof resolved?.workspaceRoot === 'string' && resolved.workspaceRoot.length > 0) {
-            root = resolved.workspaceRoot
+            policyRoot = resolved.workspaceRoot
           }
         }
       } catch {
-        /* fall through to the working directory */
+        /* fall through to the header or working directory */
       }
+
+      if (headerRoot.length > 0 && policyRoot.length > 0) {
+        // A boundary nested inside the Session's original directory is widened
+        // back to that directory; any other boundary (a worktree) is kept.
+        return { root: isNestedInside(policyRoot, headerRoot) ? headerRoot : policyRoot, cwd }
+      }
+      const root = headerRoot.length > 0 ? headerRoot : policyRoot
       return { root: root.length > 0 ? root : cwd, cwd }
     }
 
@@ -237,9 +270,38 @@ export function apply(ctx, rawConfig) {
       ctx.on('session/event', (session, event) => {
         quarantine.onSessionEvent(session, event)
       })
+      // A session can leave the store mid-turn (abort, archive, subagent
+      // teardown) without a `turn/end`. Releasing it here keeps one unbalanced
+      // start from parking the root's active count above zero, which would
+      // defer — and therefore silently disable — every later sweep on that root.
+      ctx.on('session/disposed', session => {
+        quarantine.onSessionDisposed(session)
+      })
       if (typeof ctx.effect === 'function') {
         ctx.effect(() => () => quarantine.dispose(), 'root-temp-guard quarantine teardown')
       }
+    }
+
+    // Update check / online update for the settings page. Registered last and in
+    // its own try/catch, so a WebServer or update-controller problem can never
+    // keep the guard itself from mounting. The controller is independent of
+    // `enabled` (a disabled guard should still be updatable), and the route only
+    // registers on a loopback Host that admits the request.
+    try {
+      const update = createUpdateController({
+        pluginDir: PLUGIN_DIR,
+        log,
+        getPluginManager: () => {
+          try {
+            return ctx.get('pluginManager')
+          } catch {
+            return undefined
+          }
+        },
+      })
+      registerUpdateRoute(ctx, { controller: update, log })
+    } catch (error) {
+      log(`update.wiring-failed error=${forLog(error?.message ?? error)}`)
     }
 
     log(`plugin.mounted pid=${process.pid} mode=${config.mode} quarantine=${config.quarantine}`)
@@ -268,6 +330,26 @@ function resolveCwd(ctx, session) {
   }
   const cwd = session?.header?.cwd
   return typeof cwd === 'string' && cwd.length > 0 ? cwd : undefined
+}
+
+/**
+ * Whether `child` is a strict subdirectory of `parent`.
+ *
+ * Used to widen a workspace boundary that the Host moved into a subdirectory of
+ * the Session's original directory back to that directory. Path prefixes are
+ * compared with the platform's case rules, and `..` must be a whole segment
+ * (a root-level entry named `.._tmp_x` is inside the workspace).
+ * @param {string} child - the current workspace boundary.
+ * @param {string} parent - the Session's original directory.
+ * @returns {boolean}
+ */
+function isNestedInside(child, parent) {
+  const fold = value => (process.platform === 'win32' ? value.toLowerCase() : value)
+  const from = fold(path.resolve(parent))
+  const to = fold(path.resolve(child))
+  const relative = path.relative(from, to)
+  if (relative.length === 0 || path.isAbsolute(relative)) return false
+  return relative.split(/[\\/]+/, 1)[0] !== '..'
 }
 
 /**

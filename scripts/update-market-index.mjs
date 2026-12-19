@@ -188,9 +188,8 @@ const index = {
         labels: [...LABELS],
         ...(Object.keys(sortValues).length > 0 ? { sortKeys: sortValues } : {}),
       },
-      'dist-tags': {
-        latest: manifest.version,
-      },
+      // No `dist-tags`: format 1 defines the NEWEST version as `versions[0]`
+      // (descending SemVer), and the official validator drops unknown members.
       versions: published,
     },
   ],

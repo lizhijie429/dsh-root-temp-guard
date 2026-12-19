@@ -14,6 +14,7 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 
 ## 版本亮点
 
+- **0.9.3**：适配 DSH **0.3.0-rc.4**——工作区根目录以会话的当前工作区边界（`sandboxPolicy.resolve()`，0.2.2-rc.4 起随 `enter_worktree` / SDK 目录移动）为准；该边界若落在会话原目录的子目录内，则回退到会话原目录（`session.header.cwd`），避免漏判项目根、也避免误杀 `tmp/` 内的合法写入。设置页入口改为 **设置 → 「根目录临时文件守卫」**（`settings.section`；0.3 没有 `settings.plugins.tab` 插槽）；客户端依赖移除 0.3 已删除的 `@deepseek-ai/dsh-client-ui-settings-plugins`，改为 `@deepseek-ai/dsh-client-ui-settings-general`；`engines.dsh` 放宽到 `>=0.2.1-0 <0.4.0-0`，`engines.node` 对齐 DSH 0.3 的 Node `^24.22.3 || >=26.13.1`。**新增设置页「插件更新」面板**：检查 npm / Git 上游的新版本；Git 检出可一键 `git pull --ff-only`；**npm 组合包优先走 DSH Market 公共更新 API v1**（安装后版本校验、发布冷却、回滚、进度轮询、drain），Market 缺失时回退插件管理器；目录安装只检查并提示手动更新。同时保留：设置页在配置文档到达前挂载的 Hook 顺序修复、会话在回合中被销毁时释放清扫计数（`quarantine.deferred` 会列出仍占用该根目录的会话）、shell 展开片段跳过。
 - **0.9.2**：插件市场索引改为从 **npm** 安装，并声明分类 `dev`、标签（workspace / hygiene / settings）与排序键（GitHub 星标 / npm 周下载量）——DSH「发现」页可按标签筛选、按下载量或星标排序；索引生成器拒绝写入尚未发布的版本。
 - **0.9.1**：插件页「内置插件配置」新增 **根目录临时文件守卫** 卡片；按绝对路径手动插入的桌面 profile 也能打开图形化设置页；新增 Plugin Manager 显示元数据（图标 + 中英文标题/描述），并补齐 npm 打包白名单与根 `.npmignore`。
 - **0.9.0**：新增 Host Config schema 与图形化设置页（13 项配置）；保存通过 `.volatile()` 配置实时生效，无需重启。
@@ -25,16 +26,17 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 2. **单调守卫层**：`ctx.tools.guard()` 在审批之后、执行之前运行，用工具参数 + 会话**当前工作目录**（`workingDirectory.get(session)`）判定。它是 owner policy，其它插件无法把拒绝改回允许。模型执行 `working_directory { cd: "tmp" }` 后再写 `../_tmp_x`，也会按真实 cwd 解析并拦截。
 3. **已解析目标层**：监听 DSH 的 `fs/write-intent` / `fs/edit-intent` waterfall（`write` / `edit` / `str_replace_editor` / `apply_patch` 都会触发），在 DSH 完成路径解析后、真正写盘前判定。这一层拿到 **realpath 身份**，因此 `tmp/link` 这类 junction/symlink 也无法把根目录临时项藏进允许的 `tmp/` 里。
 4. **回合结束清扫**：监听 `session/event` 的 `turn/start` / `turn/end`，把"本轮新出现、且名字像临时项"的根目录条目**移动**（不删除）到 `tmp/_quarantine/<timestamp>-<name>`，可人工恢复。这是对命令类绕过的兜底：即使某条 shell 命令绕过了启发式，回合结束后根目录也不会留下临时项。turn/start 之前已存在的条目不会被动。
-   - **并发会话安全**：同一 workspace 有多个活跃回合（Agent Teams / workflow / 多窗口）时，清扫会**延迟到最后一个回合结束**再执行（日志 `quarantine.deferred`），避免把其它会话正在用的文件移走；单会话时行为不变。
+   - **并发会话安全**：同一 workspace 有多个活跃回合（Agent Teams / workflow / 多窗口）时，清扫会**延迟到最后一个回合结束**再执行（日志 `quarantine.deferred`，其中列出仍占用该根目录的会话 id），避免把其它会话正在用的文件移走；单会话时行为不变。
+   - **销毁兜底**：会话在回合中被销毁（中止、归档、子代理回收）时按同样的语义释放计数（`session/disposed`），因此单个"有开始无结束"的回合不会把某个根目录的活跃计数永久停在 1、让后续清扫一直延迟。
    - **截断重试**：单次最多移动 50 个；超出上限或 `rename` 失败的条目会记入 pending，由后续回合继续清扫（日志 `quarantine.truncated` / `quarantine.move-failed`）。
 
 四层都 fail-open：插件内部异常一律放行并写日志，不会卡死工具调用。
 
-**兼容性**：已在 DSH `0.2.2-rc.1` 上验证；`engines.dsh` 保持 `>=0.2.1-0 <0.3.0`，0.2.2 新增的 `apply_patch` 工具自动纳入覆盖，0.2.1 及更早版本缺少该工具时不受影响。
+**兼容性**：已在本机 DSH `0.3.0-rc.4` 上验证 Host 四层拦截（含 `fs/write-intent` 的 realpath 判定）、设置页注册与更新路由，同时仍支持 0.2.x。`engines.dsh` 为 `>=0.2.1-0 <0.4.0-0`：接受 0.2.x / 0.3.x 及其预发布，拒绝 0.4.0（含 0.4.0 预发布）。0.2.2 新增的 `apply_patch` 工具自动纳入覆盖，0.2.1 及更早版本缺少该工具时不受影响。宿主运行时要求 Node.js `^24.22.3 || >=26.13.1`（与 DSH 0.3 的 engines 一致，`engines.node` 与 CI 同步声明）。
 
 ## 通用性
 
-- **工作区根目录**取自当前会话（`ctx.sandboxPolicy.resolve({session}).workspaceRoot`），换项目自动生效；只有显式配置 `workspaceRoot` 时才固定根目录；
+- **工作区根目录**取会话当前的工作区边界（`ctx.sandboxPolicy.resolve({session}).workspaceRoot`，会随 `enter_worktree` / SDK 目录移动），换项目/换 worktree 自动生效；该边界若位于会话原目录（`session.header.cwd`）之内则回退到原目录；只有显式配置 `workspaceRoot` 时才固定根目录；
 - **相对路径基址**取会话当前工作目录，与 DSH 内置文件工具一致；
 - **临时目录名**可配置（`tmpDirName`，默认 `tmp`），额外放行名用 `allowRootNames`；
 - **拦截规则、扩展名、拒绝文案、模式、额外工具、日志位置**均可配置；
@@ -145,6 +147,8 @@ dsh --profile web --dump-config | Select-String -Context 0,6 'dsh-root-temp-guar
     tmpDirName: scratchpad
 ```
 
+> ⚠️ 只覆盖 `config`，**不要改 `id: root-temp-guard`**：设置页的命名空间、`plugins.row.config` 的 key（`dsh-root-temp-guard#root-temp-guard`）都按这个 id 查找，改名后设置页会显示"当前部署未提供可编辑的配置"。
+
 ### 方式二：桌面端（desktop profile，Electron 管理）
 
 desktop profile 由 Electron 独占管理，`dsh plugin` 不直接管理它，仍需在 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml` 末尾按绝对路径插入：
@@ -167,17 +171,14 @@ dsh headless --patch <含 root-temp-guard insert 的 yaml> "hello"
 
 ## 图形化设置页
 
-安装后 DSH Web 界面会加载本包的浏览器半侧（`dsh.client`），有两个入口：
+安装后 DSH Web 界面会加载本包的浏览器半侧（`dsh.client`），设置页有两个入口：
 
-- **插件页 → 「内置插件配置」→「根目录临时文件守卫」卡片**：卡片由 `plugins.item` 提供，**不要求把包安装为组合包**，按绝对路径手动插入的桌面 profile 也会出现；
-- **插件页 → 已安装 → `dsh-root-temp-guard` → 行 `root-temp-guard` 的「配置」**：仅以组合包安装时出现，和上面的卡片打开同一个表单。
+- **设置 → 「根目录临时文件守卫」**（`settings.section`，DSH 0.3 的插件设置页席位）：**不要求把包安装为组合包**，按绝对路径手动插入的桌面 profile 也会出现；
+- **插件页 → 已安装 → `dsh-root-temp-guard` → 行 `root-temp-guard` 的「配置」**（`plugins.row.config`）：仅以组合包安装时出现，和上面的设置页打开同一个表单。
+
+> 本插件不注册 `plugins.item`：DSH 把该列表保留给官方设置页（General / Models / Plugins …），第三方插件放在那里会被当作官方条目。
 
 桌面端内嵌的 Web UI 同样可用。
-
-<p align="center">
-  <img src="assets/plugin-card.png" alt="插件页「内置插件配置」中的根目录临时文件守卫卡片" width="720"><br>
-  <sub>插件页「内置插件配置」入口（绝对路径插入的桌面 profile 也会出现）</sub>
-</p>
 
 <p align="center">
   <img src="assets/settings-page.png" alt="根目录临时文件守卫图形化设置页" width="520"><br>
@@ -187,11 +188,25 @@ dsh headless --patch <含 root-temp-guard insert 的 yaml> "hello"
 - 页面覆盖全部配置项：启用开关、`deny`/`warn`、统一临时目录、清扫策略与目标目录、额外放行名、名称正则、扩展名、额外文件/命令工具、固定根目录、日志与拒绝文案；
 - 保存通过 DSH 设置服务（`ctx.configForms`）写入 profile 的 Cordis patch；Host `Config` schema 根节点是 `.volatile()`，**保存后立即生效，无需重启或重挂载**；
 - 「恢复默认」会清除该字段的 profile 覆盖层（回到继承值/默认值）；
-- **升级后需要重启一次宿主**：浏览器半侧在启动时加载，重启后才会出现上面的卡片/配置入口；
+- **升级后需要重启一次宿主并刷新页面**：浏览器半侧在启动时加载，之后才会出现上面的设置页/配置入口；
 - headless / ACP 等没有 Web 客户端的 profile 不显示设置页，仍按下文的 `cordis.patch.yml` 编辑；
 - `vendor/` 内置了 `@deepseek-ai/schemastery` 与 `@deepseek-ai/cosmokit`（MIT，见 `vendor/README.md`），因此按绝对路径插入、没有 `node_modules` 的桌面 profile 也能提供 schema，无需额外 npm 依赖。
 
 > 浏览器半侧是手写 bundle（`lib/client.js`，遵循 DSH `__ModuleLoader__` 格式，无需构建步骤）；`dsh.client.platform` 仅声明 `web`，纯 CLI 宿主不会加载它。
+
+## 更新检查与在线更新
+
+设置页顶部新增「插件更新」面板：打开页面时自动检查一次（Host 侧缓存 3 分钟），也可点「检查更新」强制刷新；发现新版本时出现「立即更新」。
+
+- **Git 检出安装**（按绝对路径插入，且插件目录是 Git 检出）：检查执行 `git fetch`，显示分支、落后提交数与工作区是否干净；更新执行 `git pull --ff-only`。**工作区有未提交改动时拒绝更新**（不 stash、不覆盖），避免吞掉本地修改。更新后需重启 DSH（Node ESM 模块缓存），页面会提示。
+- **组合包安装**（npm / profile 依赖）：优先走 **DSH Market 的公共更新 API v1**（`/dsh-market/api/v1`，能力探测后才启用）——它在安装后校验 pnpm 实际落盘的版本、等待发布冷却期、保留回滚点，并报告 `restartRequired` / `refreshRequired`；页面轮询 `operations` 显示进度，遇到会话忙碌时用 Market 的 `drain` 策略等待安全边界；Market 报告回滚点可用时提供「回滚此次更新」，其 `restart.supported` 为真时提供「重启 DSH」（桌面宿主由外壳管理重启，不显示）。Market 未安装或 API 不兼容时，回退到 `pluginManager.listVersions` + `updateBundle`（该回退路径现在会把 `failed` / `cancelled` 的真实失败如实报告，而不再误报为“需重启”）；接口字段已对照 dshmarket 1.88.3 的 `UPDATE-API-V1.md` 与实现核对。只有**运行中的代码就是 profile 的 `node_modules/<包>`** 时才走这条路径：绝对路径插入的行不会被误当成 npm 依赖去更新。
+- **目录安装**（非 Git、非组合包）：只报告 npm 上的最新版本，需要手动更新。
+
+所有网络与 Git 操作都有超时（registry 6s、`git fetch` 20s、`git pull` 90s），失败只写 `state/root-temp-guard.log` 的 `update.*` 行并在页面显示简短原因，不会阻塞设置页。
+
+**安全边界**：路由 `/root-temp-guard/update` 仅在 Host `webServer` 绑定**回环地址**时注册；GET/POST 都要求 WebServer 已准入的 Peer（`auth: 'required'`），POST 还要求意图头 `x-root-temp-guard-update: 1` 与同源（或桌面 `dsh-app:`）Origin，并发更新直接拒绝。该功能不新增 Config 字段。npm 组合包路径直接调用 DSH Market 的同源 API，沿用 Market 自己的浏览器登录（cookie）与同源校验，本插件不额外持有凭据或新增认证通道。
+
+> 该路由由 Host 半侧在插件挂载时注册。升级到带此功能的版本后需**重启一次 DSH**（Node 会缓存已加载的 ESM 模块，仅重载插件行不够）；重启前设置页会显示「当前部署未提供在线更新」。
 
 ## 插件管理器中的显示信息
 
@@ -206,7 +221,7 @@ dsh headless --patch <含 root-temp-guard insert 的 yaml> "hello"
 
 ```powershell
 cd "$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"
-npm test                        # 76 个用例，含真实文件系统 quarantine、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
+npm test                        # 82 个用例，含真实文件系统 quarantine、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
 npm run pack:check              # 直接问 npm 要真实打包清单：应为 20 个文件，含 cordis.patch.yml 与 locale/，不含 test/、docs/、state/
 npm run verify                  # 上面两步的合集；npm publish 前的 prepublishOnly 会自动执行它
 Get-Content state\root-temp-guard.log
@@ -261,6 +276,7 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 
 | 版本 | 主要内容 |
 | --- | --- |
+| `0.9.3` | 适配 DSH 0.3.0-rc.4：工作区根目录以会话当前边界为准、嵌套在原目录内时回退；设置页入口改为 `settings.section`；客户端依赖改为 `dsh-client-ui-settings-general`（0.3 删除 `dsh-client-ui-settings-plugins`）；`engines.dsh` → `>=0.2.1-0 <0.4.0-0`、`engines.node` → 24.22.3+；**设置页新增更新检查与在线更新**（Git `git pull --ff-only`、npm 组合包经 DSH Market 公共更新 API、目录安装仅检查）；并含设置页 Hook 顺序、`session/disposed` 释放清扫计数、shell 展开片段跳过、市场索引去掉 format 1 未定义的 `dist-tags` |
 | `0.9.2` | 市场索引改用 npm 源，并声明分类、标签与排序键（GitHub 星标、npm 周下载量）；索引生成器拒绝广告未发布版本；发布工作流支持 OIDC 可信发布并对已发布版本自动跳过；文档更新为 npm 已发布 |
 | `0.9.1` | 新增 `plugins.item` 设置卡片，绝对路径手动插入的桌面 profile 也能打开设置页；新增 Plugin Manager 显示元数据（顶层 `icon` + `locale/*.json`）；补齐打包白名单与根 `.npmignore`；`mode: warn` 审计文案改为 `would-deny`；`denyNamePatterns` 非数组时告警并回退默认；文档补充双入口与显示元数据说明 |
 | `0.9.0` | Host `Config` schema（根 `.volatile()`）+ Web 图形化设置页；内置 vendored schemastery/cosmokit；实时保存 |
@@ -270,14 +286,17 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 ## 已知限制
 
 - **不是安全边界**：命令类是启发式文本匹配，`node -e "fs.mkdirSync(...)"`、shell 变量/函数/别名、PowerShell 管道拼接、脚本内部间接建目录均可绕过；上文列出的创建动词（含 `xcopy`/`robocopy`）只匹配字面命令文本，改用变量或间接调用即失效。
-- **命令类只跟踪简单 `cd`/`Set-Location`**：`pushd` 栈、变量展开（`$DIR`、`%TEMP%`、`~`）按"未知目标 → 回到根目录基准"处理（deny-biased，可能误伤）；管道子命令里的 cd 不跟踪。
+- **命令类只跟踪简单 `cd`/`Set-Location`**：`pushd` 栈、变量展开（`$DIR`、`%TEMP%`、`~`）无法静态求值；`cd` 的未知目标按"回到根目录基准"处理（deny-biased，可能误伤），而普通参数里含 shell 展开（`$VAR`、`%VAR%`、反引号、`$(...)`、`${...}`）的片段按"未知"跳过，不再当作字面路径猜测；管道子命令里的 cd 不跟踪。
 - **符号链接 / junction**：文件类工具的写盘走 fs-intent 层，用 realpath 身份判定，`tmp/link` 藏根目录临时项会被拒绝；但**命令类**（shell 文本）仍按字面判定，无法感知 junction。普通 UNC 路径（`\\server\share`）被视为工作区外，不干预。
 - **fs-intent 层只覆盖写/编辑类 intent**：`fs/write-intent`、`fs/edit-intent` 覆盖 `write`/`edit`/`str_replace_editor`/`apply_patch`；0.2.2 新增的 `fs/delete-intent` 与 `fs/observed` 不在本插件监听范围（删除不是创建，观测不是变更）。其它插件直接调用 `ctx.fs` 服务（不触发 intent）不在覆盖范围。
 - **只覆盖已知工具与工具管线**：DSH 内置的 `write`/`edit`/`str_replace_editor`/`apply_patch`/`pwsh`/`bash`/`terminal_send` 默认覆盖；`apply_patch` 已内置；其它新文件工具可通过 `extraWriteTools`（`file_path`/`path` 参数）或 `extraShellTools` 追加，补丁型工具需在代码中按 `input` 解析。
 - **MCP / 第三方插件工具默认不覆盖**：`dsh-mcp-client` 或其它插件注册的任意工具名（如 filesystem MCP 的 `write_file`/`create_directory`）不在默认工具集内；它们通常也不走 `ctx.fs` intent，只能靠回合结束清扫（名称匹配时）或沙箱兜底。需要时用 `extraWriteTools`/`extraShellTools` 显式追加。
 - **PTC `run_code` 内的直接文件系统调用**：嵌套**工具**调用会经过同一策略流水线（守卫生效），但程序代码若直接调用 `fs`（如 `require('fs').mkdirSync`）不经过 `ctx.tools`/`ctx.fs`，插件看不到，只有清扫/沙箱兜底。
 - **agentless 调用不拦截**：没有 session 的调用拿不到工作区上下文，守卫直接放行（fail-open）。
-- **图形化设置页只在 Web 客户端可用**：headless / ACP 等没有浏览器半侧的 profile 不显示设置页，也不会加载 `lib/client.js`；这些部署仍用 `cordis.patch.yml` 编辑。设置页还要求 DSH 自带的 settings/config-editor 服务（0.2.2 基础组合包已提供）。
+- **远程执行主机（exec-host）不在覆盖范围**：DSH 0.3 起工具调用可切到远程执行主机，此时工作区根与 `fs/*-intent` 的 target 都是远端路径；本插件按本地根比较会视为"工作区外"而放行（fail-open），远端临时项由该主机的沙箱/工作区策略负责。
+- **在线更新有前提**：Git 模式要求插件目录是 Git 检出、配置了上游且工作区干净；npm 组合包模式优先要求有 DSH Market（否则回退插件管理器），且运行的代码必须就是 profile 安装的那份；目录安装只能检查不能更新。更新写的是磁盘文件，进程内的旧模块需重启（Git / 组合包）或由 HMR 生效。
+- **图形化设置页只在 Web 客户端可用**：入口是「设置 → 根目录临时文件守卫」（`settings.section`，绝对路径插入也有）与已安装包的插件行配置（`plugins.row.config`）；headless / ACP 等没有浏览器半侧的 profile 不显示设置页，也不会加载 `lib/client.js`，这些部署仍用 `cordis.patch.yml` 编辑。设置页还要求 DSH 自带的 settings/config-editor 服务（0.2.2 及以后的基础组合包均提供）。
+- **工作区根目录随会话目录移动**：`enter_worktree` / SDK `setWorkingDirectory` 把会话切到另一个检出后，守卫保护的是**新检出**的根目录（原项目由沙箱边界负责）；若只是被移到原目录的子目录，则边界回退到原目录。需要固定时配置 `workspaceRoot`。
 - **Config schema 有意宽松**：根节点 `.volatile()` + 字段 `any` 让旧配置不会因类型不符而加载失败，也保证设置页可编辑；非法值仍由运行时 `normalizeConfig` 告警并按默认值回退，因此表单里填错不会"存不进去"，但运行时行为按回退值执行。
 - **子代理 / workflow / PTC 覆盖未做端到端验证**：机制上走同一注册表，但未集成测试；不要把这条当保证（并发会话的清扫已按 root 延迟到最后回合，见"四层拦截"）。
 - **清扫语义**：turn/start 前已存在的临时目录不会被动；baseline 读取失败时跳过该 root；移动而非删除（`tmp/_quarantine/` 可恢复）；单次最多移动 50 个，超出/失败项进入 pending 由后续回合重试（最多记 500 个/root）；`mode: warn` 下只记 `would-move` 不移动。若某后台进程仍在写该目录，重命名可能失败并记录 `quarantine.move-failed`（同样进入 pending）。

@@ -19,6 +19,7 @@ const TEXT_FILES = [
   'lib/quarantine.mjs',
   'lib/config.mjs',
   'lib/client.js',
+  'lib/update.mjs',
   'vendor/README.md',
   'locale/en.json',
   'locale/zh.json',
@@ -42,6 +43,7 @@ const TEXT_FILES = [
   'test/config.test.mjs',
   'test/client.test.mjs',
   'test/manifest.test.mjs',
+  'test/update.test.mjs',
 ]
 
 test('package.json parses as strict JSON (no BOM)', () => {
@@ -82,6 +84,24 @@ test('manifest declares the browser half for the graphical settings page', () =>
   assert.equal(pkg.files.includes('lib/client.js'), false) // covered by "lib"
   assert.equal(readFileSync(`${ROOT}/lib/client.js`, 'utf8').includes('__ModuleLoader__'), true)
   assert.equal(readFileSync(`${ROOT}/lib/config.mjs`, 'utf8').includes('volatile()'), true)
+
+  // Client modules the page depends on, so the client module table orders them
+  // before this entry: the locale service, the renderer, the settings form
+  // service, the package that declares the `settings.section` Factory, and the
+  // Plugins page's row config.
+  const inject = pkg.dsh.client.inject
+  assert.equal(Array.isArray(inject), true)
+  for (const dependency of [
+    '@deepseek-ai/dsh-client-locale',
+    '@deepseek-ai/dsh-client-ui-renderer',
+    '@deepseek-ai/dsh-client-ui-settings',
+    '@deepseek-ai/dsh-client-ui-settings-general',
+    '@deepseek-ai/dsh-client-ui-plugin-manager',
+  ]) {
+    assert.equal(inject.includes(dependency), true, `dsh.client.inject must list ${dependency}`)
+  }
+  // 0.3.0-rc.1 removed this package; naming it would leave a dangling edge.
+  assert.equal(inject.includes('@deepseek-ai/dsh-client-ui-settings-plugins'), false)
 })
 
 test('manifest exposes the display metadata the Plugin Manager reads', () => {
@@ -115,8 +135,11 @@ test('release gate: prepublishOnly runs the tests and the pack check', () => {
   assert.equal(pkg.files.includes('scripts/check-pack.mjs'), false)
 
   // npm only understands node/npm engines; the DSH range stays authoritative for DSH.
-  assert.equal(pkg.engines?.node, '>=20')
-  assert.equal(pkg.engines?.dsh, '>=0.2.1-0 <0.3.0')
+  // DSH 0.3.0 requires Node ^24.22.3 || >=26.13.1, so the plugin declares the same floor.
+  assert.equal(pkg.engines?.node, '^24.22.3 || >=26.13.1')
+  // Accepts every 0.2.x and 0.3.x release (and their prereleases), refuses
+  // 0.4.0 and later, including 0.4.0 prereleases (`<0.4.0-0`).
+  assert.equal(pkg.engines?.dsh, '>=0.2.1-0 <0.4.0-0')
   // The browser half registers itself into `__ModuleLoader__`, so it is not side-effect free.
   assert.equal(Array.isArray(pkg.sideEffects) && pkg.sideEffects.includes('./lib/client.js'), true)
 })
@@ -126,6 +149,9 @@ test('ci workflows run the same gates as the local verification', () => {
   assert.match(test, /run: npm test/)
   assert.match(test, /npm run pack:check/)
   assert.match(test, /permissions:/)
+  // DSH 0.2.1-rc.2+ dropped Node 22, so CI must run the floor DSH itself runs.
+  assert.match(test, /node: \[24\]/)
+  assert.equal(readFileSync(`${ROOT}/.nvmrc`, 'utf8').trim(), '24')
 
   const publish = readFileSync(`${ROOT}/.github/workflows/publish.yml`, 'utf8')
   assert.match(publish, /npm run verify/)
@@ -165,12 +191,17 @@ test('docs/index.json is a valid format-1 market index that installs from npm', 
   assert.ok(plugin, 'index must list this package')
   // The index describes *published* versions, so it legitimately lags a version
   // bump that is not on the registry yet; it must stay internally consistent.
-  assert.equal(plugin['dist-tags'].latest, plugin.versions[0].version)
+  // Format 1 has no `dist-tags` (the validator drops unknown members): the first
+  // version is the newest by definition, in descending SemVer precedence.
+  assert.equal(Object.hasOwn(plugin, 'dist-tags'), false)
   assert.equal(plugin.versions.length >= 1, true)
+  assert.deepEqual(plugin.versions.map(entry => entry.version), [...plugin.versions.map(entry => entry.version)].sort(compareVersions))
   for (const version of plugin.versions) {
     assert.equal(version.source.type, 'npm', 'the market installs from npm')
     assert.equal(Number.isInteger(version.publishTimestamp) && version.publishTimestamp > 0, true)
-    assert.equal(version.engines.dsh, pkg.engines.dsh)
+    // The index describes PUBLISHED versions, so an older entry keeps the range
+    // that release shipped; only a future 0.9.3+ entry carries the current one.
+    assert.equal(typeof version.engines.dsh === 'string' && version.engines.dsh.length > 0, true)
   }
 
   // Display metadata drives the Discover page's category buttons, label menu and sort menu.
@@ -204,3 +235,27 @@ test('bilingual READMEs exist and link to each other', () => {
   assert.equal(en.split('\n').length > 100, true, 'English README must be a full translation')
   assert.equal(zh.split('\n').length > 100, true, 'Chinese README must stay complete')
 })
+
+/**
+ * Descending SemVer precedence: the same order the market index format requires,
+ * where a release sorts above its own prereleases.
+ * @param {string} left
+ * @param {string} right
+ * @returns {number}
+ */
+function compareVersions(left, right) {
+  const parse = value => {
+    const [core, ...pre] = String(value).split('-')
+    return { core: core.split('.').map(part => Number.parseInt(part, 10) || 0), pre: pre.join('-') }
+  }
+  const a = parse(left)
+  const b = parse(right)
+  for (let index = 0; index < 3; index += 1) {
+    const diff = (b.core[index] ?? 0) - (a.core[index] ?? 0)
+    if (diff !== 0) return diff
+  }
+  if (a.pre === b.pre) return 0
+  if (a.pre === '') return -1
+  if (b.pre === '') return 1
+  return a.pre < b.pre ? 1 : -1
+}

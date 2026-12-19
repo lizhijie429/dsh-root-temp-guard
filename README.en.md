@@ -14,6 +14,7 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 ## What's new
 
+- **0.9.3**: adapted to DSH **0.3.0-rc.4** — the workspace root is the session's current workspace boundary (`sandboxPolicy.resolve()`, which since 0.2.2-rc.4 follows `enter_worktree` and SDK directory moves); when that boundary lies inside a subdirectory of the session's original directory, it falls back to the original directory (`session.header.cwd`), so a project-root temp entry is neither missed nor confused with a legal write inside `tmp/`. The settings page is a **Settings → "Root temp guard"** section (`settings.section`; 0.3 has no `settings.plugins.tab` slot); the client dependency list drops the removed `@deepseek-ai/dsh-client-ui-settings-plugins` and names `@deepseek-ai/dsh-client-ui-settings-general`; `engines.dsh` widens to `>=0.2.1-0 <0.4.0-0` and `engines.node` follows DSH 0.3's Node `^24.22.3 || >=26.13.1`. **New in the settings page: an update panel** that checks npm / the Git upstream; a Git checkout updates with one click (`git pull --ff-only`); **an npm bundle goes through DSH Market's public update API v1** (post-install version verification, release-age wait, rollback, progress polling, drain), falling back to the plugin manager when the Market is absent; a plain directory install only reports the npm release. It keeps the earlier 0.9.3 fixes: the hook-order fix for a page mounted before the configuration arrives, `session/disposed` releasing the sweep counter (`quarantine.deferred` names the sessions still holding the root), and shell-expansion fragments being skipped.
 - **0.9.2**: the plugin-market index installs from **npm** and declares the `dev` category, the workspace / hygiene / settings labels and the GitHub-stars / npm-weekly-downloads sort keys, so the DSH Discover page can filter by label and sort by downloads or stars; the generator refuses to advertise a version that is not published yet.
 - **0.9.1**: a **Root temp guard** card under Plugins → "Built-in plugin configuration"; desktop profiles that insert the plugin by absolute path get the settings page too; Plugin Manager display metadata (icon plus English/Chinese title and description); an npm publish whitelist and a root `.npmignore`.
 - **0.9.0**: Host Config schema plus a 13-field graphical settings page; saves apply live through the root-`.volatile()` schema, no restart.
@@ -25,16 +26,17 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 2. **Monotonic guard layer**: `ctx.tools.guard()` runs after approval and before execution, evaluating the arguments together with the session's **current working directory** (`workingDirectory.get(session)`). It is an owner policy, so another plugin cannot turn its denial back into an allow. If the model runs `working_directory { cd: "tmp" }` and then writes `../_tmp_x`, the path is resolved against the real cwd and still denied.
 3. **Resolved-target layer**: listens to DSH's `fs/write-intent` / `fs/edit-intent` waterfalls (emitted by `write`, `edit`, `str_replace_editor` and `apply_patch`) and decides after DSH resolved the path but before the write happens. This layer has the **realpath identity**, so a junction/symlink such as `tmp/link` cannot hide a root-level temp entry under the allowed `tmp/`.
 4. **Turn-end sweep**: listens to `session/event` (`turn/start` / `turn/end`) and **moves** (never deletes) root entries that are new in this turn and look like temp artifacts into `tmp/_quarantine/<timestamp>-<name>`, where they can be recovered manually. This is the backstop for shell bypasses: even if a shell command slips past the heuristic, the root does not keep a temp entry after the turn. Entries that existed before `turn/start` are never touched.
-   - **Concurrent sessions**: when several sessions have an active turn on the same workspace root (Agent Teams / workflow / multiple windows), the sweep is **deferred until the last active turn ends** (`quarantine.deferred`), so another session's files are not moved mid-turn; single-session behavior is unchanged.
+   - **Concurrent sessions**: when several sessions have an active turn on the same workspace root (Agent Teams / workflow / multiple windows), the sweep is **deferred until the last active turn ends** (`quarantine.deferred`, which names the sessions still holding the root), so another session's files are not moved mid-turn; single-session behavior is unchanged.
+   - **Disposal backstop**: a session that leaves the store mid-turn (abort, archive, subagent teardown) releases its count the same way (`session/disposed`), so one turn that starts and never ends cannot pin a root's active count above zero and defer every later sweep on it.
    - **Truncation retry**: at most 50 entries are moved per sweep; entries over the cap or whose `rename` failed are remembered as pending and retried by later sweeps (`quarantine.truncated` / `quarantine.move-failed`).
 
 All four layers are fail-open: internal errors allow the call and are logged, so they never wedge the tool pipeline.
 
-**Compatibility**: verified on DSH `0.2.2-rc.1`; `engines.dsh` stays `>=0.2.1-0 <0.3.0`, the 0.2.2 `apply_patch` tool is covered automatically, and older versions without that tool are unaffected.
+**Compatibility**: verified on this machine against DSH `0.3.0-rc.4` for the Host four-layer enforcement (including the `fs/write-intent` realpath decision), the settings-page registration and the update route, and still supports 0.2.x. `engines.dsh` is `>=0.2.1-0 <0.4.0-0`: it accepts every 0.2.x / 0.3.x release and prerelease and refuses 0.4.0 (0.4.0 prereleases included). The 0.2.2 `apply_patch` tool is covered automatically, and older versions without that tool are unaffected. The host runtime requires Node.js `^24.22.3 || >=26.13.1` (the same `engines` as DSH 0.3; `engines.node` and CI declare it).
 
 ## Generality
 
-- **Workspace root** comes from the current session (`ctx.sandboxPolicy.resolve({session}).workspaceRoot`) and adapts to any project; only an explicit `workspaceRoot` pins it.
+- **Workspace root** is the session's current workspace boundary (`ctx.sandboxPolicy.resolve({session}).workspaceRoot`, which follows `enter_worktree` and SDK directory moves); when that boundary lies inside the session's original directory (`session.header.cwd`) it falls back to the original directory. Only an explicit `workspaceRoot` pins it.
 - **Relative-path base** is the session's current working directory, matching DSH's own file tools.
 - **Temp directory name** is configurable (`tmpDirName`, default `tmp`); extra allowed names go in `allowRootNames`.
 - **Deny rules, extensions, denial text, mode, extra tools and log location** are all configurable.
@@ -147,6 +149,8 @@ Override defaults from the profile's own `cordis.patch.yml` by id (this replaces
     tmpDirName: scratchpad
 ```
 
+> ⚠️ Override `config` only; **do not rename `id: root-temp-guard`**. The settings page namespace and the `plugins.row.config` key (`dsh-root-temp-guard#root-temp-guard`) are looked up by that id, so a renamed row makes the page report that no editable configuration is available.
+
 ### Option 2 — Desktop profile (Electron-managed)
 
 The desktop profile is owned by the Electron app; `dsh plugin` does not manage it. Insert the plugin by absolute path in `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`:
@@ -171,15 +175,12 @@ dsh headless --patch <yaml containing the root-temp-guard insert> "hello"
 
 Once installed, the DSH Web client loads this package's browser half (`dsh.client`), with two entry points:
 
-- **Plugins → "Built-in plugin configuration" → the "Root temp guard" card**: provided by `plugins.item`; it does **not** require installing the package as a bundle, so a desktop profile inserted by absolute path gets it too;
-- **Plugins → Installed → `dsh-root-temp-guard` → the `root-temp-guard` row → Configure**: only for bundle installs; it opens the same form as the card.
+- **Settings → "Root temp guard"** (`settings.section`, DSH 0.3's seat for a plugin's own settings page): it does **not** require installing the package as a bundle, so a desktop profile inserted by absolute path gets it too;
+- **Plugins → Installed → `dsh-root-temp-guard` → the `root-temp-guard` row → Configure** (`plugins.row.config`): only for bundle installs; it opens the same form as the settings section.
+
+> This plugin does not register `plugins.item`: DSH reserves that list for the official settings pages (General / Models / Plugins …), where a third-party entry would be presented as an official one.
 
 The desktop app's embedded Web UI works the same way.
-
-<p align="center">
-  <img src="assets/plugin-card.png" alt="Root temp guard card under Built-in plugin configuration" width="720"><br>
-  <sub>The Plugins → "Built-in plugin configuration" entry (also present for absolute-path desktop profiles)</sub>
-</p>
 
 <p align="center">
   <img src="assets/settings-page.png" alt="Root temp guard graphical settings page" width="520"><br>
@@ -189,11 +190,25 @@ The desktop app's embedded Web UI works the same way.
 - The page covers every option: enabled switch, `deny`/`warn`, unified temp directory, sweep policy and target directory, extra allowed names, name regexes, extensions, extra file/shell tools, pinned root, log file and denial text;
 - Saving goes through the DSH settings service (`ctx.configForms`) into the profile's Cordis patch; the Host `Config` schema is root-`.volatile()`, so **saved values apply immediately without a restart or remount**;
 - Reset clears that field's profile override (back to the inherited/default value);
-- **Restart the host once after upgrading**: the browser half is loaded at startup, so the card/Configure entry above appears only after a restart;
+- **Restart the host once after upgrading and refresh the page**: the browser half is loaded at startup, so the settings entry above appears only afterwards;
 - headless / ACP profiles have no Web client, so they show no page; edit `cordis.patch.yml` as described below;
 - `vendor/` contains `@deepseek-ai/schemastery` and `@deepseek-ai/cosmokit` (MIT, see `vendor/README.md`), so a desktop profile inserted by absolute path with no `node_modules` still gets the schema without extra npm dependencies.
 
 > The browser half is a hand-written bundle (`lib/client.js`, DSH `__ModuleLoader__` format, no build step); `dsh.client.platform` is `web` only, so pure CLI hosts never load it.
+
+## Update check and online update
+
+The settings page starts with a **Plugin update** panel. It checks once when the page opens (the Host caches the answer for three minutes) and the Check button forces a fresh look; an Update button appears when a newer release is reachable.
+
+- **Git checkout** (inserted by absolute path and the plugin directory is a Git work tree): the check runs `git fetch` and reports the branch, the commits behind the upstream, and whether the work tree is clean. Updating runs `git pull --ff-only`. **A dirty work tree refuses the update** — nothing is stashed or overwritten — so local edits are never swallowed. Restart DSH afterwards (Node caches ES modules); the page says so.
+- **Bundle install** (npm / profile dependency): the preferred path is **DSH Market's public update API v1** (`/dsh-market/api/v1`, enabled only after capability detection) — it verifies the version pnpm actually placed on disk, waits out the registry release age, keeps a rollback point, and reports `restartRequired` / `refreshRequired`; the page polls `operations` for progress, uses the Market's `drain` policy when sessions are busy, offers **Roll back this update** when the Market reports a recovery point, and **Restart DSH** only when `restart.supported` is true (a Desktop-managed host owns restart itself and hides it). Without the Market (or with an incompatible API) it falls back to `pluginManager.listVersions` + `updateBundle` (that fallback now reports a real `failed` / `cancelled` outcome instead of claiming a restart is needed); the field shapes were cross-checked against dshmarket 1.88.3's `UPDATE-API-V1.md` and implementation. This path exists only when **the running code IS the profile's `node_modules/<package>`**, so an absolute-path row is never mistaken for the npm dependency.
+- **Directory install** (neither Git nor a bundle): it only reports the newest npm release; update manually.
+
+Every network and Git call is bounded (registry 6s, `git fetch` 20s, `git pull` 90s); failures only add `update.*` lines to `state/root-temp-guard.log` and show a short reason in the page, never blocking it.
+
+**Security boundary**: the route `/root-temp-guard/update` registers only when the Host `webServer` binds a **loopback** address. Both GET and POST require the Peer the WebServer admitted (`auth: 'required'`); POST additionally requires the intent header `x-root-temp-guard-update: 1` and a same-origin (or Desktop `dsh-app:`) Origin, and concurrent updates are refused. The feature adds no Config field. The npm bundle path calls DSH Market's same-origin API directly and relies on the Market's own browser login (cookie) and origin checks; this plugin holds no extra credential and adds no authentication channel.
+
+> The Host half registers this route when it mounts. After upgrading to a version with this feature, **restart DSH once** (Node caches loaded ES modules, so reloading the plugin row is not enough); until then the page reports that online update is unavailable.
 
 ## Display metadata in the Plugin Manager
 
@@ -208,7 +223,7 @@ The package ships display metadata that the Plugin Manager and the plugin detail
 
 ```powershell
 cd "$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"
-npm test                        # 76 cases, including real-filesystem quarantine, Config schema, client bundle, display metadata, release gate and promotion-asset tests
+npm test                        # 82 cases, including real-filesystem quarantine, Config schema, client bundle, display metadata, release gate and promotion-asset tests
 npm run pack:check              # ask npm for the real packed list: 20 files, including cordis.patch.yml and locale/, excluding test/, docs/, state/
 npm run verify                  # both of the above; `npm publish` runs it through prepublishOnly
 Get-Content state\root-temp-guard.log
@@ -263,6 +278,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.9.3` | Adapted to DSH 0.3.0-rc.4: the workspace root is the session's current boundary, widened back to the original directory when nested inside it; the settings page is a `settings.section`; the client dependency is `dsh-client-ui-settings-general` (0.3 removed `dsh-client-ui-settings-plugins`); `engines.dsh` → `>=0.2.1-0 <0.4.0-0`, `engines.node` → 24.22.3+; **a settings-page update check and online update** (`git pull --ff-only` for a checkout, DSH Market's public update API for an npm bundle, check-only for a directory install); plus the earlier 0.9.3 fixes (settings hook order, `session/disposed` releasing the sweep counter, shell-expansion fragments skipped, the format-1 `dist-tags` member removed from the market index) |
 | `0.9.2` | Market index installs from npm and declares a category, labels and the GitHub-stars / npm-weekly-downloads sort keys; the generator refuses unpublished versions; the publish workflow supports OIDC trusted publishing and skips an already-published version; docs now say npm is live |
 | `0.9.1` | `plugins.item` settings card so absolute-path desktop profiles get the page; Plugin Manager display metadata (top-level `icon` + `locale/*.json`); publish whitelist and root `.npmignore`; `mode: warn` audit lines now read `would-deny`; `denyNamePatterns` warns and falls back when it is not an array; docs cover both entry points and the display metadata |
 | `0.9.0` | Host `Config` schema (root `.volatile()`) + Web graphical settings page; vendored schemastery/cosmokit; live saves |
@@ -272,14 +288,17 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 ## Known limitations
 
 - **Not a security boundary**: shell checks are heuristic text matching; `node -e "fs.mkdirSync(...)"`, shell variables/functions/aliases, PowerShell pipeline composition and scripts that create directories indirectly can bypass it. The creation verbs listed above (including `xcopy`/`robocopy`) match literal command text only, so a variable or an indirect call defeats them.
-- **Shell checks only track simple `cd`/`Set-Location`**: `pushd` stacks and variable expansion (`$DIR`, `%TEMP%`, `~`) fall back to the workspace-root base (deny-biased, may cause false positives); `cd` inside pipeline subcommands is not tracked.
+- **Shell checks only track simple `cd`/`Set-Location`**: `pushd` stacks and variable expansion (`$DIR`, `%TEMP%`, `~`) cannot be evaluated statically; an unknown `cd` target falls back to the workspace-root base (deny-biased, may cause false positives), while an ordinary argument containing a shell expansion (`$VAR`, `%VAR%`, backticks, `$(...)`, `${...}`) is skipped as unknowable instead of being guessed as a literal path; `cd` inside pipeline subcommands is not tracked.
 - **Symlinks / junctions**: file-tool writes go through the fs-intent layer and are judged by realpath identity, so a root temp entry hidden behind `tmp/link` is denied; **shell text** is still matched literally and cannot see junctions. Plain UNC paths (`\\server\share`) are treated as outside the workspace and left alone.
 - **The fs-intent layer only covers write/edit intents**: `fs/write-intent` and `fs/edit-intent` cover `write`/`edit`/`str_replace_editor`/`apply_patch`; the 0.2.2 `fs/delete-intent` and `fs/observed` events are not observed here (deletion is not creation, observation is not mutation). Other plugins calling the `ctx.fs` service directly (no intent event) are not covered.
 - **Only known tools/pipelines are covered**: built-ins `write`/`edit`/`str_replace_editor`/`apply_patch`/`pwsh`/`bash`/`terminal_send` are covered by default; new path-shaped tools can be added via `extraWriteTools` and new shell tools via `extraShellTools`; patch-shaped third-party tools need parser support in code.
 - **MCP / third-party plugin tools are not covered by default**: arbitrary tool names registered by `dsh-mcp-client` or other plugins (e.g. a filesystem MCP's `write_file`/`create_directory`) are outside the default sets, and they usually do not go through `ctx.fs` intents either, so only the turn-end sweep (when the name matches) or the sandbox stops them. Add them explicitly with `extraWriteTools`/`extraShellTools` when needed.
 - **Direct filesystem calls inside PTC `run_code` programs**: nested **tool** calls go through the same policy pipeline (guarded), but code that calls `fs` directly (e.g. `require('fs').mkdirSync`) bypasses `ctx.tools`/`ctx.fs` and is only covered by the sweep/sandbox.
 - **Agentless calls are not checked**: without a session there is no workspace context, so the guard allows the call (fail-open).
-- **The graphical settings page only exists in the Web client**: headless / ACP profiles have no browser half, so they neither show the page nor load `lib/client.js`; edit `cordis.patch.yml` there. The page also needs DSH's settings/config-editor services (the 0.2.2 base bundle provides them).
+- **Remote execution hosts (`exec-host`) are outside its scope**: since DSH 0.3 a tool call can target a remote execution host, where both the workspace root and the `fs/*-intent` targets are remote paths; comparing them with the local root makes the guard treat them as outside the workspace and allow the call (fail-open). The host's own sandbox/workspace policy owns those files.
+- **Online update has preconditions**: the Git mode needs a Git checkout with an upstream and a clean work tree; the npm bundle mode prefers DSH Market (falling back to the plugin manager) and requires the running code to be the profile's installed copy; a directory install can only check. The update writes files on disk, so the already-loaded modules still need a restart (Git / bundle) or an HMR reload.
+- **The graphical settings page only exists in the Web client**: the entries are Settings → Root temp guard (`settings.section`, also for absolute-path inserts) and an installed package's row configuration (`plugins.row.config`); headless / ACP profiles have no browser half, so they neither show the page nor load `lib/client.js` — edit `cordis.patch.yml` there. The page also needs DSH's settings/config-editor services (the 0.2.2 base bundle and later provide them).
+- **The workspace root follows the session directory**: after `enter_worktree` / SDK `setWorkingDirectory` moves a session to another checkout, the guard protects the NEW checkout's root (the sandbox boundary owns the original project); a move into a subdirectory of the original directory widens the boundary back to it. Pin `workspaceRoot` when a deployment needs one fixed root.
 - **The Config schema is intentionally permissive**: root `.volatile()` plus `any` fields keep legacy configs loadable and make every field editable by the page; invalid values are still reported by `normalizeConfig` at runtime and fall back to defaults, so a bad value may save but behave as the fallback.
 - **Subagent / workflow / PTC coverage is not end-to-end tested**: they share the same registry in principle, but there is no integration test yet; do not treat it as a guarantee. (Concurrent sessions are handled by deferring the sweep per root until the last turn, see "Four enforcement layers".)
 - **Sweep semantics**: temp directories that already existed before `turn/start` are untouched; when the baseline read fails that root is skipped; entries are moved (recoverable under `tmp/_quarantine/`), at most 50 per sweep, and entries over the cap or whose rename failed become pending and are retried by later sweeps (up to 500 remembered per root); in `mode: warn` only `would-move` is logged. If a background process still writes into the directory, the rename can fail and is logged as `quarantine.move-failed` (also retried).

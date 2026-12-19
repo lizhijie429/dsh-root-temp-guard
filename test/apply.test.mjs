@@ -27,7 +27,11 @@ function mount(options = {}) {
     get:
       options.get ??
       (service => {
-        if (service === 'sandboxPolicy') return { resolve: () => ({ workspaceRoot: ROOT }) }
+        // DSH folds the session's current working directory into the resolved
+        // policy root, so the fake mirrors that behaviour.
+        if (service === 'sandboxPolicy') {
+          return { resolve: () => ({ workspaceRoot: options.sandboxRoot ?? options.cwd ?? ROOT }) }
+        }
         if (service === 'workingDirectory') return { get: () => options.cwd ?? ROOT }
         return undefined
       }),
@@ -66,6 +70,42 @@ test('C1: workingDirectory cwd is used as the relative-path base', () => {
   const { guard } = mount({ cwd: path.join(ROOT, 'tmp') })
   assert.match(guard(exec('write', { file_path: '../_tmp_x/a.txt' })), /_tmp_x/)
   assert.equal(guard(exec('write', { file_path: '20261103-x/out.txt' })), undefined)
+})
+
+test('0.3: a cwd-following sandbox root does not move the workspace boundary', () => {
+  const cwd = path.join(ROOT, 'tmp')
+  const { guard } = mount({ cwd })
+  // DSH 0.3 resolves the sandbox workspace root to the session's CURRENT
+  // directory, which is inside the allowed tmp dir; judging the root from that
+  // value would miss a temp entry created back at the real workspace root.
+  assert.match(guard(exec('write', { file_path: '../_tmp_x/a.txt' })), /_tmp_x/)
+  assert.match(guard(exec('write', { file_path: '../build.log' })), /build\.log/)
+  // A temp-named file that stays inside the allowed tmp dir remains legal.
+  assert.equal(guard(exec('write', { file_path: '_tmp_x/a.txt' })), undefined)
+  // The same boundary applies to the resolved-target layer.
+  const { listeners } = mount({ cwd })
+  assert.throws(
+    () =>
+      listeners['fs/write-intent'][0](
+        { displayPath: path.join(ROOT, '_tmp_x', 'a.txt'), targetKey: path.join(ROOT, '_tmp_x', 'a.txt') },
+        exec('write', {}),
+        () => 'ok',
+      ),
+    /_tmp_x/,
+  )
+})
+
+test('0.3: a worktree boundary outside the original directory stays authoritative', () => {
+  const worktree = process.platform === 'win32' ? 'D:\\work\\repo-wt' : '/home/user/repo-wt'
+  const { guard } = mount({ cwd: worktree, sandboxRoot: worktree })
+  const session = { header: { cwd: ROOT } }
+  const call = (name, args) => ({ name, arguments: args, agent: { session } })
+  // The Session works in the worktree, so temp entries at the worktree root are
+  // denied even though the original project is a different directory.
+  assert.match(guard(call('write', { file_path: '_tmp_x/a.txt' })), /_tmp_x/)
+  assert.equal(guard(call('write', { file_path: 'tmp/20261103-x/a.txt' })), undefined)
+  // A temp entry back at the original project is not the current boundary.
+  assert.equal(guard(call('write', { file_path: path.join(ROOT, '_tmp_x', 'a.txt') })), undefined)
 })
 
 test('config.workspaceRoot overrides the session-resolved root', () => {
@@ -149,9 +189,12 @@ test('deny mode logs a plain deny for the same call', () => {
   rmSync(logFile, { force: true })
 })
 
-test('quarantine watcher subscribes to session/event; quarantine:off is checked live', () => {
+test('quarantine watcher subscribes to session/event and session/disposed; quarantine:off is checked live', () => {
   const { listeners } = mount()
   assert.equal(typeof listeners['session/event']?.[0], 'function')
+  // A session that leaves the store mid-turn must release its root, or the
+  // sweep on that root stays deferred for the rest of the process.
+  assert.equal(typeof listeners['session/disposed']?.[0], 'function')
 
   // The watcher is always registered so enabling quarantine from the settings
   // page works without a remount; it decides per turn from the live config.
@@ -186,6 +229,31 @@ test('lifecycle: registers through ctx.effect and disposes the guard with the pl
     if (typeof dispose === 'function') dispose() // idempotent: must not run twice
   }
   assert.equal(events.filter(name => name === 'unregistered').length, 1)
+})
+
+test('an update-wiring failure cannot stop the guard from mounting', () => {
+  const logFile = path.join(tmpdir(), `root-temp-guard-wiring-${process.pid}-${Date.now()}.log`)
+  const captured = {}
+  const ctx = {
+    tools: {
+      guard(guard) {
+        captured.guard = guard
+        return () => {}
+      },
+    },
+    get: () => undefined,
+    on: () => {},
+    effect(execute) {
+      execute()
+    },
+    inject() {
+      throw new Error('webServer unavailable')
+    },
+  }
+  apply(ctx, { logFile })
+  assert.equal(typeof captured.guard, 'function')
+  assert.match(readFileSync(logFile, 'utf8'), /update\.route-failed/)
+  rmSync(logFile, { force: true })
 })
 
 test('enabled:false makes every gate allow (live config, no remount needed)', () => {
