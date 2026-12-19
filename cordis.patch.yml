@@ -20,8 +20,8 @@
         tmpDirName: tmp
         # Create the unified temp dir at the workspace root when it is missing.
         ensureTmpDir: true
-        # Add '/tmp/' to the repository-root .gitignore when no equivalent
-        # pattern is present (only inside a Git repository).
+        # Add '/tmp/' to the workspace-root .gitignore when no equivalent
+        # pattern is present (the directory need not be a Git repository yet).
         ensureGitignore: true
         # 'strict' sweeps NEW root temp entries into <tmpDir>/_quarantine at
         # turn end; 'off' disables the sweep.

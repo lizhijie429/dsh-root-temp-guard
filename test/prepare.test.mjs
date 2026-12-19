@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
   createTmpPreparer,
-  findEnclosingGitRoot,
   isIgnored,
 } from '../lib/prepare.mjs'
 
@@ -31,18 +30,13 @@ function config(overrides = {}) {
   }
 }
 
-/**
- * Mount a preparer over a fixture root. `findGitRoot` pretends the root is a
- * repository unless a test overrides it, so ignore-file tests do not depend on
- * whatever repository happens to contain the OS temp directory.
- */
-function mount(root, { settings = {}, findGitRoot = () => root } = {}) {
+/** Mount a preparer over a fixture root. */
+function mount(root, { settings = {} } = {}) {
   const lines = []
   const preparer = createTmpPreparer({
     getConfig: () => config(settings),
     log: line => lines.push(line),
     resolveRoot: () => root,
-    findGitRoot,
   })
   return { preparer, lines }
 }
@@ -105,14 +99,13 @@ test('the two toggles are independent', async () => {
   assert.throws(() => statSync(path.join(noIgnore, '.gitignore')))
 })
 
-test('skips the ignore file outside a Git repository', async () => {
+test('creates the ignore file even before the directory is a Git repository', async () => {
   const root = fixture('no-repo')
-  const { preparer, lines } = mount(root, { findGitRoot: () => undefined })
+  const { preparer } = mount(root)
   await preparer.ensure(root)
   await preparer.ensure(root)
   assert.equal(statSync(path.join(root, 'tmp')).isDirectory(), true)
-  assert.throws(() => statSync(path.join(root, '.gitignore')))
-  assert.equal(lines.filter(line => line.startsWith('prepare.ignore-skipped')).length, 1)
+  assert.equal(readFileSync(path.join(root, '.gitignore'), 'utf8'), '/tmp/\n')
 })
 
 test('a disabled guard prepares nothing', async () => {
@@ -177,12 +170,4 @@ test('isIgnored recognizes the usual gitignore spellings', () => {
   // Windows/macOS default to case-insensitive ignore matching.
   assert.equal(isIgnored('/TMP/', 'tmp', 'win32'), true)
   assert.equal(isIgnored('/TMP/', 'tmp', 'linux'), false)
-})
-
-test('findEnclosingGitRoot walks up from a nested directory', () => {
-  const repo = fixture('repo')
-  mkdirSync(path.join(repo, '.git'))
-  const nested = path.join(repo, 'src', 'deep')
-  mkdirSync(nested, { recursive: true })
-  assert.equal(findEnclosingGitRoot(nested), repo)
 })

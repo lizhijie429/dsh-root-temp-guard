@@ -14,6 +14,7 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 ## What's new
 
+- **0.10.1**: the UI display name drops “manager” and becomes **“Temp file”**. `ensureGitignore` no longer requires the workspace to be inside a Git repository: a non-Git directory also gets the root `.gitignore`, ready for a later `git init`. The package name, row id, configuration fields and other behavior are unchanged.
 - **0.10.0**: the UI display name is shortened from “Root temp guard” to **“Temp file manager”** (the package name, row id and settings namespace are unchanged, so upgrading needs no migration). **Automatic temp-directory setup**: on `turn/start` (and whenever a call is denied) the plugin checks the workspace root, creates the unified temp directory when missing, and adds `/<tmpDir>/` to the workspace-root `.gitignore` when no equivalent rule is present (non-Git directories are skipped); the `ensureTmpDir` / `ensureGitignore` toggles default to on and can be disabled on the settings page. Preparation is fail-open and logs only `prepare.*` lines; a pinned `workspaceRoot` is prepared at mount.
 - **0.9.4**: the state directory moved out of the package — the debug log now defaults to the user-level `~/.dsh/root-temp-guard/root-temp-guard.log` (`$DSH_HOME` moves the root), so `npm`/`pnpm` updates no longer drop it; the install docs are now **npm-only**, the desktop app installs and updates from the Plugins page, and the absolute-path mount is demoted to local debugging with a “migrating from the old absolute-path install” note (the leftover row shadows the bundle row and makes updates fail at the enable step).
 - **0.9.3**: adapted to DSH **0.3.0-rc.4** — the workspace root is the session's current workspace boundary (`sandboxPolicy.resolve()`, which since 0.2.2-rc.4 follows `enter_worktree` and SDK directory moves); when that boundary lies inside a subdirectory of the session's original directory, it falls back to the original directory (`session.header.cwd`), so a project-root temp entry is neither missed nor confused with a legal write inside `tmp/`. The settings page is a **Settings → "Root temp guard"** section (`settings.section`; 0.3 has no `settings.plugins.tab` slot); the client dependency list drops the removed `@deepseek-ai/dsh-client-ui-settings-plugins` and names `@deepseek-ai/dsh-client-ui-settings-general`; `engines.dsh` widens to `>=0.2.1-0 <0.4.0-0` and `engines.node` follows DSH 0.3's Node `^24.22.3 || >=26.13.1`. **New in the settings page: an update panel** that checks npm / the Git upstream; a Git checkout updates with one click (`git pull --ff-only`); **an npm bundle goes through DSH Market's public update API v1** (post-install version verification, release-age wait, rollback, progress polling, drain), falling back to the plugin manager when the Market is absent; a plain directory install only reports the npm release. It keeps the earlier 0.9.3 fixes: the hook-order fix for a page mounted before the configuration arrives, `session/disposed` releasing the sweep counter (`quarantine.deferred` names the sessions still holding the root), and shell-expansion fragments being skipped.
@@ -55,7 +56,7 @@ The denial text points at `tmp/<task>/`, so that directory has to be usable. The
 Two independent toggles, both on by default:
 
 1. `ensureTmpDir` creates `<tmpDir>/` when it is missing (`mkdir -p` semantics);
-2. `ensureGitignore`, when the workspace is inside a Git repository, reads the workspace-root `.gitignore` and appends `/<tmpDir>/` unless an equivalent rule already exists (`/tmp/`, `tmp`, `tmp/`, `tmp/*`, `/tmp/**`, `**/tmp`, …). Non-Git directories are skipped and existing rules are never duplicated.
+2. `ensureGitignore` reads the workspace-root `.gitignore` and appends `/<tmpDir>/` unless an equivalent rule already exists (`/tmp/`, `tmp`, `tmp/`, `tmp/*`, `/tmp/**`, `**/tmp`, …). Directories that are not Git repositories yet are written too, so a later `git init` is already covered.
 
 Preparation is fail-open: failures only add `prepare.*` log lines and never block a turn. Concurrent sessions on one root share a single task, and a no-op run stays silent so the audit log does not grow every turn.
 
@@ -193,7 +194,7 @@ dsh headless --patch <temporary yaml containing the root-temp-guard insert> "hel
 
 Once installed, the DSH Web client loads this package's browser half (`dsh.client`), with two entry points:
 
-- **Settings → "Temp file manager"** (`settings.section`, DSH 0.3's seat for a plugin's own settings page): it does **not** require installing the package as a bundle, so a temporary path-mounted debug profile gets it too; production installs come from npm;
+- **Settings → "Temp file"** (`settings.section`, DSH 0.3's seat for a plugin's own settings page): it does **not** require installing the package as a bundle, so a temporary path-mounted debug profile gets it too; production installs come from npm;
 - **Plugins → Installed → `dsh-root-temp-guard` → the `root-temp-guard` row → Configure** (`plugins.row.config`): only for bundle installs; it opens the same form as the settings section.
 
 > This plugin does not register `plugins.item`: DSH reserves that list for the official settings pages (General / Models / Plugins …), where a third-party entry would be presented as an official one.
@@ -201,7 +202,7 @@ Once installed, the DSH Web client loads this package's browser half (`dsh.clien
 The desktop app's embedded Web UI works the same way.
 
 <p align="center">
-  <img src="assets/settings-page.png" alt="Temp file manager graphical settings page" width="520"><br>
+  <img src="assets/settings-page.png" alt="Temp file graphical settings page" width="520"><br>
   <sub>The settings page: 15 fields, live saves, and "Reset to defaults" clears profile overrides</sub>
 </p>
 
@@ -241,7 +242,7 @@ The package ships display metadata that the Plugin Manager and the plugin detail
 
 ```powershell
 cd <repository checkout>
-npm test                        # 121 cases, including real-filesystem quarantine/prepare, Config schema, client bundle, display metadata, release gate and promotion-asset tests
+npm test                        # 120 cases, including real-filesystem quarantine/prepare, Config schema, client bundle, display metadata, release gate and promotion-asset tests
 npm run pack:check              # ask npm for the real packed list: 23 files, including cordis.patch.yml and locale/, excluding test/, docs/, state/
 npm run verify                  # both of the above; `npm publish` runs it through prepublishOnly
 Get-Content "$env:USERPROFILE\.dsh\root-temp-guard\root-temp-guard.log"
@@ -296,6 +297,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.10.1` | UI display name drops “manager”, changing from “Temp file manager” to “Temp file”; `ensureGitignore` also writes the root `.gitignore` for non-Git workspaces; package name, row id and other behavior are unchanged |
 | `0.10.0` | UI display name shortened to “Temp file manager”; automatic temp-directory setup: `ensureTmpDir`/`ensureGitignore` default to on and create `tmp/` plus a `/<tmpDir>/` entry in the repository-root `.gitignore` at turn start, on a denial and for a pinned root; preparation is fail-open, deduplicated and silent when it changes nothing |
 | `0.9.3` | Adapted to DSH 0.3.0-rc.4: the workspace root is the session's current boundary, widened back to the original directory when nested inside it; the settings page is a `settings.section`; the client dependency is `dsh-client-ui-settings-general` (0.3 removed `dsh-client-ui-settings-plugins`); `engines.dsh` → `>=0.2.1-0 <0.4.0-0`, `engines.node` → 24.22.3+; **a settings-page update check and online update** (`git pull --ff-only` for a checkout, DSH Market's public update API for an npm bundle, check-only for a directory install); plus the earlier 0.9.3 fixes (settings hook order, `session/disposed` releasing the sweep counter, shell-expansion fragments skipped, the format-1 `dist-tags` member removed from the market index) |
 | `0.9.2` | Market index installs from npm and declares a category, labels and the GitHub-stars / npm-weekly-downloads sort keys; the generator refuses unpublished versions; the publish workflow supports OIDC trusted publishing and skips an already-published version; docs now say npm is live |
@@ -316,12 +318,12 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 - **Agentless calls are not checked**: without a session there is no workspace context, so the guard allows the call (fail-open).
 - **Remote execution hosts (`exec-host`) are outside its scope**: since DSH 0.3 a tool call can target a remote execution host, where both the workspace root and the `fs/*-intent` targets are remote paths; comparing them with the local root makes the guard treat them as outside the workspace and allow the call (fail-open). The host's own sandbox/workspace policy owns those files.
 - **Online update has preconditions**: the Git mode needs a Git checkout with an upstream and a clean work tree; the npm bundle mode prefers DSH Market (falling back to the plugin manager) and requires the running code to be the profile's installed copy; a directory install can only check. The update writes files on disk, so the already-loaded modules still need a restart (Git / bundle) or an HMR reload.
-- **The graphical settings page only exists in the Web client**: the entries are Settings → Temp file manager (`settings.section`, also for absolute-path inserts) and an installed package's row configuration (`plugins.row.config`); headless / ACP profiles have no browser half, so they neither show the page nor load `lib/client.js` — edit `cordis.patch.yml` there. The page also needs DSH's settings/config-editor services (the 0.2.2 base bundle and later provide them).
+- **The graphical settings page only exists in the Web client**: the entries are Settings → Temp file (`settings.section`, also for absolute-path inserts) and an installed package's row configuration (`plugins.row.config`); headless / ACP profiles have no browser half, so they neither show the page nor load `lib/client.js` — edit `cordis.patch.yml` there. The page also needs DSH's settings/config-editor services (the 0.2.2 base bundle and later provide them).
 - **The workspace root follows the session directory**: after `enter_worktree` / SDK `setWorkingDirectory` moves a session to another checkout, the guard protects the NEW checkout's root (the sandbox boundary owns the original project); a move into a subdirectory of the original directory widens the boundary back to it. Pin `workspaceRoot` when a deployment needs one fixed root.
 - **The Config schema is intentionally permissive**: root `.volatile()` plus `any` fields keep legacy configs loadable and make every field editable by the page; invalid values are still reported by `normalizeConfig` at runtime and fall back to defaults, so a bad value may save but behave as the fallback.
 - **Subagent / workflow / PTC coverage is not end-to-end tested**: they share the same registry in principle, but there is no integration test yet; do not treat it as a guarantee. (Concurrent sessions are handled by deferring the sweep per root until the last turn, see "Four enforcement layers".)
 - **Sweep semantics**: temp directories that already existed before `turn/start` are untouched; when the baseline read fails that root is skipped; entries are moved (recoverable under `tmp/_quarantine/`), at most 50 per sweep, and entries over the cap or whose rename failed become pending and are retried by later sweeps (up to 500 remembered per root); in `mode: warn` only `would-move` is logged. If a background process still writes into the directory, the rename can fail and is logged as `quarantine.move-failed` (also retried).
-- **Automatic `.gitignore` edit**: only the workspace root's `.gitignore` is touched (never a parent repository's); a workspace outside a Git repository is skipped, and a read-only or unwritable file only logs `prepare.ignore-write-failed`.
+- **Automatic `.gitignore` edit**: only the workspace root's `.gitignore` is touched (never a parent repository's); a non-Git workspace is written too, and a read-only or unwritable file only logs `prepare.ignore-write-failed`.
 - **Logging**: rotated once at mount (>5 MB → `.1`), not rotated while running; write failures are swallowed.
 - **Fail-open**: internal errors allow the call and are logged as `guard.error` / `pre-execute.error` / `fs-intent.error`.
 
