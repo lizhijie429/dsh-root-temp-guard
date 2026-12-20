@@ -1,6 +1,6 @@
 {
   "name": "dsh-root-temp-guard",
-  "version": "0.15.3",
+  "version": "0.15.4",
   "description": "DSH Host plugin: block tool calls that create temporary directories/files in the workspace root (including apply_patch), auto-create the unified temp directory and add it to .gitignore, with a graphical settings page. Workspace root follows the session; temp dir name, deny patterns and denial text are configurable.",
   "type": "module",
   "sideEffects": [
@@ -45,6 +45,7 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-primitives",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-settings-general",

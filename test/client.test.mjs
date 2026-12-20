@@ -44,13 +44,18 @@ function loadClientModule() {
   assert.ok(registration, 'client bundle must register a module')
   assert.equal(registration.id, 'dsh-root-temp-guard')
   const react = makeReactStub()
+  const primitives = {
+    Menu: function DshMenu() { return null },
+    IconChevronDownOutlineRegular: function DshChevronDown() { return null },
+  }
   const required = []
   const exports = registration.factory(specifier => {
     required.push(specifier)
     if (specifier === 'react') return react
+    if (specifier === '@deepseek-ai/dsh-client-ui-primitives/client') return primitives
     throw new Error(`unexpected require: ${specifier}`)
   })
-  return { exports, required, react }
+  return { exports, required, react, primitives }
 }
 
 /** A stand-in for the shared `configForms` controller of this row's namespace. */
@@ -484,25 +489,27 @@ test('inputs and selects follow the DSH settings control styling', () => {
   const input = css.match(/\.rtg-input \{[^}]*\}/)
   assert.ok(input, 'the page must style text inputs')
   assert.match(input[0], /border: 0\.5px solid var\(--dsw-alias-border-l4/)
-  const select = css.match(/select\.rtg-input \{[^}]*\}/)
-  assert.ok(select, 'the page must style native selects')
-  assert.match(select[0], /appearance: none/)
+  const select = css.match(/\.rtg-select \{[^}]*\}/)
+  assert.ok(select, 'the page must style the select trigger')
   assert.match(select[0], /--dsw-alias-bg-module-platform/)
   assert.match(select[0], /border-radius: var\(--dsw-radius-md/)
-  assert.match(select[0], /background-image: url\("data:image\/svg\+xml/)
   const control = css.match(/\.rtg-control \{[^}]*\}/)
   assert.ok(control, 'the page must lay out its field controls')
   assert.match(control[0], /display: flex/)
   assert.match(control[0], /justify-content: flex-end/)
 })
 
-test('select hover follows the DSH General Settings interactive background', () => {
+test('select popups use the shared DSH Menu primitive, not a native select', () => {
+  assert.match(CLIENT_SOURCE, /require\('@deepseek-ai\/dsh-client-ui-primitives\/client'\)/)
+  assert.match(CLIENT_SOURCE, /h\(\s*Menu,/)
+  assert.match(CLIENT_SOURCE, /selectedId: value/)
+  assert.match(CLIENT_SOURCE, /'aria-haspopup': 'menu'/)
+  assert.doesNotMatch(CLIENT_SOURCE, /select\.rtg-input/)
   const match = CLIENT_SOURCE.match(/const CSS = `([\s\S]*?)`/)
   assert.ok(match, 'the page must ship its stylesheet')
-  const hover = match[1].match(/select\.rtg-input:hover:not\(:disabled\) \{[^}]*\}/)
+  const hover = match[1].match(/\.rtg-select:hover:not\(:disabled\) \{[^}]*\}/)
   assert.ok(hover, 'the page must style the select hover state')
   assert.match(hover[0], /--dsw-alias-interactive-bg-hover/)
-  assert.equal(hover[0].includes('--dsw-specific-selector'), false)
 })
 
 test('the settings cards stack one block per row inside the narrow settings panel', () => {

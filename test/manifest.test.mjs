@@ -97,6 +97,7 @@ test('manifest declares the browser half for the graphical settings page', () =>
     '@deepseek-ai/dsh-client-ui-renderer',
     '@deepseek-ai/dsh-client-ui-settings',
     '@deepseek-ai/dsh-client-ui-settings-general',
+    '@deepseek-ai/dsh-client-ui-primitives',
     '@deepseek-ai/dsh-client-ui-plugin-manager',
   ]) {
     assert.equal(inject.includes(dependency), true, `dsh.client.inject must list ${dependency}`)
