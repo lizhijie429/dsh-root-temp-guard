@@ -148,11 +148,13 @@ test('client bundle registers the settings section and the row page, never plugi
   assert.equal(typeof exports.apply, 'function')
   assert.deepEqual(exports.inject, ['slots', 'locale', 'configForms'])
 
-  assert.equal(registered.length, 2)
+  assert.equal(registered.length, 3)
   const section = registered.find(entry => entry.options.name === 'settings.section')
   const row = registered.find(entry => entry.options.name === 'plugins.row.config')
+  const icon = registered.find(entry => entry.options.name === 'settings.section.icon')
   assert.ok(section, 'settings.section is the 0.3 settings entry an absolute-path insert gets')
   assert.ok(row, 'plugins.row.config registration is required for installed bundles')
+  assert.ok(icon, 'settings.section.icon gives the navigation entry its artwork')
   // `plugins.item` is reserved for the official settings pages.
   assert.equal(registered.some(entry => entry.options.name === 'plugins.item'), false)
   // 0.3.0-rc.1 never declared a `settings.plugins.tab` slot; an inject on an
@@ -166,6 +168,11 @@ test('client bundle registers the settings section and the row page, never plugi
   assert.equal(Object.hasOwn(section.options, 'locale'), false)
   assert.equal(row.options.key, 'dsh-root-temp-guard#root-temp-guard')
   assert.equal(row.options.locale, 'settings.root-temp-guard')
+  assert.equal(icon.options.id, 'root-temp-guard', 'the icon id must match the section id')
+  const renderedIcon = icon.component({ size: 22, active: true })
+  assert.equal(renderedIcon.type, 'span')
+  assert.equal(renderedIcon.props.style.width, 22)
+  assert.match(renderedIcon.props.dangerouslySetInnerHTML.__html, /<svg/)
   assert.deepEqual(namespaces, [['root-temp-guard'], ['root-temp-guard']])
   assert.equal(dictionaries.length, 1)
   assert.equal(typeof dictionaries[0].dict.zh.field_enabled, 'string')
