@@ -455,21 +455,35 @@ test('Chinese and English dictionaries expose the same keys', () => {
   assert.deepEqual(enKeys, zhKeys)
 })
 
-test('settings page styles use only published alias theme tokens', () => {
+test('settings page styles use only published DSH theme tokens', () => {
   const match = CLIENT_SOURCE.match(/const CSS = `([\s\S]*?)`/)
   assert.ok(match, 'the page must ship its stylesheet')
   const css = match[1]
   const tokens = [...css.matchAll(/var\((--[a-z0-9-]+)/gi)].map(entry => entry[1])
   assert.equal(tokens.length > 0, true)
   // `--rtg-*` are page-local variables (the hint bubble's arrow offset); every
-  // colour and theme value must still come from the published alias set.
+  // colour and theme value must still come from DSH's published theme set.
   const themeTokens = tokens.filter(token => !token.startsWith('--rtg-'))
   assert.equal(themeTokens.length > 0, true)
   for (const token of themeTokens) {
-    assert.match(token, /^--dsw-alias-/, `${token} is not a published DSH theme token`)
+    assert.match(token, /^--dsw-(?:alias|specific)-/, `${token} is not a published DSH theme token`)
   }
   // The old prefix never existed in 0.3; it forced light fallbacks in dark mode.
   assert.equal(css.includes('--dsw-color-'), false)
+})
+
+test('inputs and selects follow the DSH settings control styling', () => {
+  const match = CLIENT_SOURCE.match(/const CSS = `([\s\S]*?)`/)
+  assert.ok(match, 'the page must ship its stylesheet')
+  const css = match[1]
+  const input = css.match(/\.rtg-input \{[^}]*\}/)
+  assert.ok(input, 'the page must style text inputs')
+  assert.match(input[0], /border: 0\.5px solid var\(--dsw-alias-border-l4/)
+  const select = css.match(/select\.rtg-input \{[^}]*\}/)
+  assert.ok(select, 'the page must style native selects')
+  assert.match(select[0], /appearance: none/)
+  assert.match(select[0], /--dsw-specific-selector/)
+  assert.match(select[0], /background-image: url\("data:image\/svg\+xml/)
 })
 
 test('the settings cards stack one block per row inside the narrow settings panel', () => {
