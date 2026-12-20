@@ -172,7 +172,12 @@ test('client bundle registers the settings section and the row page, never plugi
   const renderedIcon = icon.component({ size: 22, active: true })
   assert.equal(renderedIcon.type, 'span')
   assert.equal(renderedIcon.props.style.width, 22)
-  assert.match(renderedIcon.props.dangerouslySetInnerHTML.__html, /<svg/)
+  assert.equal(renderedIcon.props.style.opacity, undefined, 'the shell owns active/inactive icon colour')
+  const iconHtml = renderedIcon.props.dangerouslySetInnerHTML.__html
+  assert.match(iconHtml, /<svg/)
+  assert.match(iconHtml, /viewBox="0 0 16 16"/)
+  assert.match(iconHtml, /stroke="currentColor"/)
+  assert.doesNotMatch(iconHtml, /linearGradient|fill="url\(/)
   assert.deepEqual(namespaces, [['root-temp-guard'], ['root-temp-guard']])
   assert.equal(dictionaries.length, 1)
   assert.equal(typeof dictionaries[0].dict.zh.field_enabled, 'string')

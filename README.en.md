@@ -295,6 +295,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.15.2` | Settings navigation now uses a 16×16 DSH-style monochrome outline folder SVG (`currentColor`, 1.3px stroke, no gradients or custom opacity); the full-colour plugin-row and market-card icon is unchanged |
 | `0.15.0` | Concurrent sessions now really sweep: every `turn/end` sweeps, moving only entries that appeared after every still-active session started (an entry that pre-dates another active session is never moved), instead of deferring forever as before; a session moved into a `tmp-wt` / `tmp/<task>` subdirectory keeps that subtree usable while root-level temp entries stay denied; `logFile` changes apply immediately; config warnings are re-logged after `loader/volatile-update`; the row page is skipped when the host lacks `configForms.whileServed`; `engines.dsh` → `^0.3.0-rc.4`, `engines.node` → `>=24.9` |
 | `0.14.1` | Fixed clipped settings tooltips: the bubble is fixed-positioned and placed from the ⓘ rect (clamped to the window, flipped below the label when there is no room above, arrow follows the icon), with a viewport-aware width cap; options, defaults and the save mechanism are unchanged |
 | `0.14.0` | Field explanations became label tooltips (ⓘ icon, dark bubble with arrow, fade-up) and left the row; the card grid dropped to one column, fixing labels stacked one character per line in the narrow settings panel; options, defaults and the save mechanism are unchanged |
