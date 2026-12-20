@@ -25,6 +25,7 @@ const TEXT_FILES = [
   'locale/zh.json',
   'docs/index.json',
   'docs/index.html',
+  'docs/DETAIL.md',
   'scripts/update-market-index.mjs',
   'scripts/check-pack.mjs',
   'README.md',
@@ -135,11 +136,12 @@ test('release gate: prepublishOnly runs the tests and the pack check', () => {
   assert.equal(pkg.files.includes('scripts/check-pack.mjs'), false)
 
   // npm only understands node/npm engines; the DSH range stays authoritative for DSH.
-  // DSH 0.3.0 requires Node ^24.22.3 || >=26.13.1, so the plugin declares the same floor.
-  assert.equal(pkg.engines?.node, '^24.22.3 || >=26.13.1')
-  // Accepts every 0.2.x and 0.3.x release (and their prereleases), refuses
-  // 0.4.0 and later, including 0.4.0 prereleases (`<0.4.0-0`).
-  assert.equal(pkg.engines?.dsh, '>=0.2.1-0 <0.4.0-0')
+  // 0.15.0 targets the running DSH 0.3.0-rc.4 line: the Host APIs it relies on
+  // (settings.section, fs/*-intent, session/disposed, loader/volatile-update)
+  // are the 0.3 ones, and the Node floor is the one the plugin is tested on.
+  assert.equal(pkg.engines?.node, '>=24.9')
+  // Accepts 0.3.0-rc.4 and every later 0.3.x release/prerelease, refuses 0.4.0.
+  assert.equal(pkg.engines?.dsh, '^0.3.0-rc.4')
   // The browser half registers itself into `__ModuleLoader__`, so it is not side-effect free.
   assert.equal(Array.isArray(pkg.sideEffects) && pkg.sideEffects.includes('./lib/client.js'), true)
 })
@@ -174,6 +176,16 @@ test('promotion assets and landing page exist', () => {
   assert.match(landing, /settings-page\.png/)
   assert.match(landing, /lizhijie429\.github\.io\/dsh-root-temp-guard\/index\.json/)
   assert.equal(readFileSync(`${ROOT}/docs/${JSON.parse(readFileSync(`${ROOT}/docs/index.json`, 'utf8')).plugins[0].icon}`).length > 0, true)
+})
+
+test('repository detail doc exists next to the landing page', () => {
+  const detail = readFileSync(`${ROOT}/docs/DETAIL.md`, 'utf8')
+  assert.match(detail, /^# /)
+  for (const section of ['功能', '配置', '限制']) {
+    assert.match(detail, new RegExp(`## ${section}`))
+  }
+  // `docs/` is repository documentation only; README stays the packaged doc.
+  assert.equal(readFileSync(`${ROOT}/package.json`, 'utf8').includes('"docs"'), false)
 })
 
 test('bundle patch declares a single insert row with plugin defaults', () => {

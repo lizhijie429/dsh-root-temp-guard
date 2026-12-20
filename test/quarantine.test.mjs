@@ -105,8 +105,10 @@ test('quarantine: a session disposed mid-turn releases the root for the next swe
   const abandoned = { id: 'session-abandoned', header: { cwd: root } }
 
   await watcher.onSessionEvent(session, event('turn/start'))
-  await watcher.onSessionEvent(abandoned, event('turn/start'))
+  // The leak appeared BEFORE the other session started, so it is part of what
+  // that session inherited and must survive while it is active.
   await mkdir(path.join(root, '_tmp_leak'))
+  await watcher.onSessionEvent(abandoned, event('turn/start'))
 
   // The first turn ends while the other session is still active: nothing moves,
   // and the deferred line names the session that keeps the root busy.
@@ -118,10 +120,11 @@ test('quarantine: a session disposed mid-turn releases the root for the next swe
   )
 
   // The abandoned session never emits turn/end; dispose must release it,
-  // otherwise every later sweep on this root stays deferred forever.
+  // otherwise its start snapshot keeps excluding the leak forever.
   await watcher.onSessionDisposed(abandoned)
   assert.equal(await exists(path.join(root, '_tmp_leak')), false)
   assert.equal(logs.some(line => line.startsWith('quarantine.moved')), true)
+  assert.equal(logs.some(line => line.startsWith('quarantine.done') && line.includes('cause=disposed')), true)
 })
 
 test('quarantine: disposing a session without a tracked turn is a no-op', async t => {
@@ -142,24 +145,77 @@ test('quarantine: dispose clears pending turns', async t => {
   assert.equal(await exists(path.join(root, '_tmp_new')), true)
 })
 
-test('quarantine: concurrent sessions on one root defer the sweep to the last turn', async t => {
+test('quarantine: concurrent sessions sweep at every turn end instead of deferring forever', async t => {
   const root = await fixture(t)
-  const { watcher, session } = makeWatcher(root)
+  const { watcher, logs, session } = makeWatcher(root)
   const other = { id: 'session-other', header: { cwd: root } }
 
   await watcher.onSessionEvent(session, event('turn/start'))
   await watcher.onSessionEvent(other, event('turn/start'))
   await mkdir(path.join(root, '_tmp_other'))
 
-  // The first turn ends: another session still owns the root, so nothing moves.
+  // The first turn ends while the other session is still active. The entry
+  // appeared after BOTH sessions started, so it is swept right now: the old
+  // "wait for the last turn" rule deferred every sweep for the whole process.
   await watcher.onSessionEvent(session, event('turn/end'))
-  assert.equal(await exists(path.join(root, '_tmp_other')), true)
-
-  // The last turn ends: the sweep runs once, against the shared baseline.
-  await watcher.onSessionEvent(other, event('turn/end'))
   assert.equal(await exists(path.join(root, '_tmp_other')), false)
   const moved = await readdir(path.join(root, 'tmp', '_quarantine'))
   assert.equal(moved.some(name => name.endsWith('_tmp_other')), true)
+  assert.equal(
+    logs.some(line => line.startsWith('quarantine.done') && line.includes('moved=1') && line.includes('active=1')),
+    true,
+  )
+  assert.equal(logs.some(line => line.startsWith('quarantine.deferred')), false)
+
+  await watcher.onSessionEvent(other, event('turn/end'))
+})
+
+test('quarantine: entries that pre-date another active session are never moved', async t => {
+  const root = await fixture(t)
+  const { watcher, logs, session } = makeWatcher(root)
+  const other = { id: 'session-other', header: { cwd: root } }
+
+  await watcher.onSessionEvent(session, event('turn/start'))
+  await mkdir(path.join(root, '_tmp_before_other'))
+  await watcher.onSessionEvent(other, event('turn/start'))
+  await mkdir(path.join(root, '_tmp_after_other'))
+
+  // Safety floor: `_tmp_before_other` already existed when `other` started, so
+  // the first turn end may only move what appeared after every active start.
+  await watcher.onSessionEvent(session, event('turn/end'))
+  assert.equal(await exists(path.join(root, '_tmp_before_other')), true)
+  assert.equal(await exists(path.join(root, '_tmp_after_other')), false)
+  assert.equal(
+    logs.some(line => line.startsWith('quarantine.done') && line.includes('moved=1')),
+    true,
+  )
+
+  // The last turn ends with no other session active: the leftover is new
+  // relative to the root baseline, so the final sweep clears it too.
+  await watcher.onSessionEvent(other, event('turn/end'))
+  assert.equal(await exists(path.join(root, '_tmp_before_other')), false)
+  assert.equal((await readdir(path.join(root, 'tmp', '_quarantine'))).length, 2)
+})
+
+test('quarantine: two concurrent sessions create entries; the first sweep moves what is new to all', async t => {
+  const root = await fixture(t)
+  const { watcher, session } = makeWatcher(root)
+  const other = { id: 'session-other', header: { cwd: root } }
+
+  await watcher.onSessionEvent(session, event('turn/start'))
+  await watcher.onSessionEvent(other, event('turn/start'))
+  await mkdir(path.join(root, '_tmp_a'))
+  await mkdir(path.join(root, '_tmp_b'))
+
+  // The filesystem snapshot carries no author, so entries created after BOTH
+  // sessions started are swept by the first ending turn: that is the documented
+  // trade-off of sweeping without waiting for the last turn.
+  await watcher.onSessionEvent(session, event('turn/end'))
+  assert.equal(await exists(path.join(root, '_tmp_a')), false)
+  assert.equal(await exists(path.join(root, '_tmp_b')), false)
+  assert.equal((await readdir(path.join(root, 'tmp', '_quarantine'))).length, 2)
+
+  await watcher.onSessionEvent(other, event('turn/end'))
 })
 
 test('quarantine: leftovers over the per-sweep cap are retried by the next sweep', async t => {

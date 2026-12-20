@@ -89,11 +89,101 @@
           "settings"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 105,
+          "npm_weekly_downloads": 219,
           "github_stars": 1
         }
       },
       "versions": [
+        {
+          "version": "0.14.1",
+          "publishTimestamp": 1797696053,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.14.0",
+          "publishTimestamp": 1797694474,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.13.1",
+          "publishTimestamp": 1797689219,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.13.0",
+          "publishTimestamp": 1797687114,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.12.0",
+          "publishTimestamp": 1797682497,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.11.0",
+          "publishTimestamp": 1797681696,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.10.1",
+          "publishTimestamp": 1797677587,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.10.0",
+          "publishTimestamp": 1797676274,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
+        {
+          "version": "0.9.4",
+          "publishTimestamp": 1797675049,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-0 <0.4.0-0"
+          }
+        },
         {
           "version": "0.9.2",
           "publishTimestamp": 1796225595,

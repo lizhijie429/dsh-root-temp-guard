@@ -76,6 +76,52 @@ test('C1: relative paths resolve against the CURRENT working directory, not the 
   assert.equal(check('pwsh', { command: 'mkdir _tmp_y', workdir: 'tmp' }), undefined)
 })
 
+test('B2: a widened boundary allows targets below the session subdirectory', () => {
+  const cwd = inRepo('tmp-wt')
+  const widened = { root: ROOT, cwd, widened: true, platform: process.platform }
+  // The subdirectory itself is temp-named, but the files inside it are its own
+  // business: writing there must not be denied wholesale.
+  assert.equal(evaluate(exec('write', { file_path: 'src/a.ts' }), config, widened), undefined)
+  assert.equal(evaluate(exec('write', { file_path: 'notes.md' }), config, widened), undefined)
+  assert.equal(evaluate(exec('pwsh', { command: 'New-Item x.txt' }), config, widened), undefined)
+  // Root-level temp entries are still denied (they sit beside the subdirectory;
+  // cwd-relative `x.tmp` is INSIDE the subdirectory and therefore its own business).
+  assert.match(evaluate(exec('write', { file_path: inRepo('x.tmp') }), config, widened), /x\.tmp/)
+  assert.match(evaluate(exec('write', { file_path: '../x.tmp' }), config, widened), /x\.tmp/)
+  assert.match(evaluate(exec('write', { file_path: inRepo('_tmp_probe', 'a.txt') }), config, widened), /_tmp_probe/)
+  // Escaping the subdirectory back to the root is denied too.
+  assert.match(evaluate(exec('write', { file_path: '../_tmp_x/a.txt' }), config, widened), /_tmp_x/)
+  assert.match(evaluate(exec('pwsh', { command: 'cd ..; New-Item _tmp_y' }), config, widened), /_tmp_y/)
+  // apply_patch paths resolve the same way.
+  const patch = '*** Begin Patch\n*** Add File: src/b.ts\n+hi\n*** End Patch'
+  assert.equal(evaluate(exec('apply_patch', { input: patch }), config, widened), undefined)
+  // The optional flag keeps old callers on the historical (deny-biased) result.
+  assert.match(evaluate(exec('write', { file_path: 'src/a.ts' }), config, { root: ROOT, cwd }), /tmp-wt/)
+  assert.match(
+    evaluate(exec('write', { file_path: 'src/a.ts' }), config, { root: ROOT, cwd, widened: false }),
+    /tmp-wt/,
+  )
+})
+
+test('B2: fs-intent honors the widened boundary, even for a relative displayPath', () => {
+  const cwd = inRepo('tmp-wt')
+  const widened = { root: ROOT, cwd, canonicalRoot: ROOT, widened: true, platform: process.platform }
+  const inside = { displayPath: path.join(cwd, 'src', 'a.ts'), targetKey: path.join(cwd, 'src', 'a.ts') }
+  assert.equal(evaluateTarget(inside, config, widened), undefined)
+  // A displayPath without a targetKey is resolved against the session cwd.
+  assert.equal(evaluateTarget({ displayPath: 'src/a.ts' }, config, widened), undefined)
+  // A root-level temp entry is still vetoed; the flag never weakens that.
+  const rootTemp = { displayPath: inRepo('_tmp_x', 'a.txt'), targetKey: inRepo('_tmp_x', 'a.txt') }
+  assert.match(evaluateTarget(rootTemp, config, widened), /_tmp_x/)
+  assert.match(evaluateTarget(rootTemp, config, { root: ROOT, cwd, canonicalRoot: ROOT }), /_tmp_x/)
+  if (IS_WIN) {
+    // Windows compares case-insensitively, so a differently-cased spelling of
+    // the same subdirectory must not turn into a denial.
+    const upper = path.join(cwd, 'SRC', 'a.ts').toUpperCase()
+    assert.equal(evaluateTarget({ displayPath: upper, targetKey: upper }, config, widened), undefined)
+  }
+})
+
 test('C2: Windows extended-length / device prefixes cannot bypass the guard', { skip: !IS_WIN }, () => {
   const target = inRepo('_tmp_x', 'a.txt')
   assert.match(check('write', { file_path: `\\\\?\\${target}` }), /_tmp_x/)

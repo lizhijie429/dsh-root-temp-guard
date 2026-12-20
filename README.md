@@ -14,6 +14,7 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 
 ## 版本亮点
 
+- **0.15.0**：并发会话下清扫真正执行——`turn/end` 不再等待"最后一个回合"（旧行为在 Agent Teams / workflow / 多窗口下会一直写 `quarantine.deferred`，审计日志里从未出现 `quarantine.done`）。现在每个回合结束都清扫，但只移动"**所有仍活跃会话启动之后才出现**"的临时项：另一个活跃会话启动前已存在的条目不会被移动，安全底线不变。同时修复会话被移入名为 `tmp-wt` / `tmp/<任务名>` 的子目录时的整片误拒（该子目录子树内放行，根目录旁的临时项仍拦截）；`logFile` 改为即时生效（无需重启或重挂载）；配置告警在 `loader/volatile-update` 后重新写入日志；插件行配置页在宿主缺少 `configForms.whileServed` 时安全跳过。`engines.dsh` 收紧为 `^0.3.0-rc.4`、`engines.node` 改为 `>=24.9`。
 - **0.14.1**：修复设置页字段说明 tooltip 被裁剪——气泡从「相对 ⓘ 图标绝对定位、水平居中」改为固定定位并按图标位置计算坐标：横向夹在窗口内、上方空间不足时翻到标签下方、箭头跟随图标；宽度上限改为 `min(280px, calc(100vw - 16px))`。长说明不会再被设置面板滚动区（`overflow`）截掉左半截或顶部。配置项、默认值与保存机制不变。
 - **0.14.0**：设置页每个配置项的说明从控件下方的小字改为标签后的 ⓘ 图标，鼠标悬停显示深色 tooltip（参考 Element Plus：`#303133` 深色底、6px 圆角、底部小箭头、淡入并上浮 4px、最大宽度 280px）；说明文字仍保留在 DOM 中供 `aria-describedby` 引用，行高也因此收紧。同时卡片由两列改为单列、一块一块向下排布——设置弹窗内容区只有约 580px，媒体查询按窗口宽度判断不会触发，两列会把标签挤成竖排。配置项、默认值与保存机制不变。
 - **0.13.1**：插件图标按 DSH 官方插件图标的语言重绘——36×36 画布、浅蓝到深蓝的短渐变、白色细节与少量青色点缀，不画底板（圆角底砖由 Plugin Manager 绘制）；图标格式由 PNG 换成 SVG（`assets/icon.svg`，同步更新顶层 `icon`、`./icon` 导出、市场与文档图标），旧 `assets/icon.png` 删除。功能、配置与默认值不变。
@@ -35,17 +36,18 @@ DSH Host 插件：在工具调用层拦截"在工作区根目录创建临时目�
 2. **单调守卫层**：`ctx.tools.guard()` 在审批之后、执行之前运行，用工具参数 + 会话**当前工作目录**（`workingDirectory.get(session)`）判定。它是 owner policy，其它插件无法把拒绝改回允许。模型执行 `working_directory { cd: "tmp" }` 后再写 `../_tmp_x`，也会按真实 cwd 解析并拦截。
 3. **已解析目标层**：监听 DSH 的 `fs/write-intent` / `fs/edit-intent` waterfall（`write` / `edit` / `str_replace_editor` / `apply_patch` 都会触发），在 DSH 完成路径解析后、真正写盘前判定。这一层拿到 **realpath 身份**，因此 `tmp/link` 这类 junction/symlink 也无法把根目录临时项藏进允许的 `tmp/` 里。
 4. **回合结束清扫**：监听 `session/event` 的 `turn/start` / `turn/end`，把"本轮新出现、且名字像临时项"的根目录条目**移动**（不删除）到 `tmp/_quarantine/<timestamp>-<name>`，可人工恢复。这是对命令类绕过的兜底：即使某条 shell 命令绕过了启发式，回合结束后根目录也不会留下临时项。turn/start 之前已存在的条目不会被动。
-   - **并发会话安全**：同一 workspace 有多个活跃回合（Agent Teams / workflow / 多窗口）时，清扫会**延迟到最后一个回合结束**再执行（日志 `quarantine.deferred`，其中列出仍占用该根目录的会话 id），避免把其它会话正在用的文件移走；单会话时行为不变。
-   - **销毁兜底**：会话在回合中被销毁（中止、归档、子代理回收）时按同样的语义释放计数（`session/disposed`），因此单个"有开始无结束"的回合不会把某个根目录的活跃计数永久停在 1、让后续清扫一直延迟。
+   - **并发会话**：同一 workspace 同时有多个活跃回合（Agent Teams / workflow / 多窗口）时，**每个 `turn/end` 都会清扫**，但只移动"所有仍活跃会话启动之后才出现"的临时项；另一个活跃会话启动前已存在的条目不会被移动（无新条目可扫时记 `quarantine.deferred` 并列出仍占用该根目录的会话 id）。因此 0.15.0 起不会再有"只延迟、从不清扫"的旧问题。代价是一个会话启动**之后**才由别的会话创建的临时项可能被先结束的回合清扫——文件系统快照不带作者信息，这是该机制的已知窗口。
+   - **销毁兜底**：会话在回合中被销毁（中止、归档、子代理回收）时按同样的语义释放（`session/disposed`），释放活跃计数与该会话的启动快照，因此单个"有开始无结束"的回合不会让后续清扫一直把它的启动快照当成禁区。
    - **截断重试**：单次最多移动 50 个；超出上限或 `rename` 失败的条目会记入 pending，由后续回合继续清扫（日志 `quarantine.truncated` / `quarantine.move-failed`）。
 
 四层都 fail-open：插件内部异常一律放行并写日志，不会卡死工具调用。
 
-**兼容性**：已在本机 DSH `0.3.0-rc.4` 上验证 Host 四层拦截（含 `fs/write-intent` 的 realpath 判定）、设置页注册，同时仍支持 0.2.x。`engines.dsh` 为 `>=0.2.1-0 <0.4.0-0`：接受 0.2.x / 0.3.x 及其预发布，拒绝 0.4.0（含 0.4.0 预发布）。0.2.2 新增的 `apply_patch` 工具自动纳入覆盖，0.2.1 及更早版本缺少该工具时不受影响。宿主运行时要求 Node.js `^24.22.3 || >=26.13.1`（与 DSH 0.3 的 engines 一致，`engines.node` 与 CI 同步声明）。
+**兼容性**：已在本机 DSH `0.3.0-rc.4` 上验证 Host 四层拦截（含 `fs/write-intent` 的 realpath 判定）、设置页注册与清扫。`engines.dsh` 为 `^0.3.0-rc.4`：接受 0.3.0-rc.4 及后续 0.3.x（含预发布），拒绝 0.4.0（含 0.4.0 预发布）。`apply_patch` 工具自动纳入覆盖。宿主运行时要求 Node.js `>=24.9`（`engines.node` 与 CI 同步声明；本机验证使用 Node 24）。
 
 ## 通用性
 
 - **工作区根目录**取会话当前的工作区边界（`ctx.sandboxPolicy.resolve({session}).workspaceRoot`，会随 `enter_worktree` / SDK 目录移动），换项目/换 worktree 自动生效；该边界若位于会话原目录（`session.header.cwd`）之内则回退到原目录；只有显式配置 `workspaceRoot` 时才固定根目录；
+- **会话被移入子目录**（0.15.0）：边界回退到会话原目录时，该子目录**子树内的目标一律放行**——即使子目录本身名为 `tmp-wt`、`tmp/<任务名>` 这类临时名，也不会整片误拒；原目录旁的根级临时项仍照常拦截；
 - **相对路径基址**取会话当前工作目录，与 DSH 内置文件工具一致；
 - **临时目录名**可配置（`tmpDirName`，默认 `tmp`），额外放行名用 `allowRootNames`；
 - **拦截规则、扩展名、拒绝文案、模式、额外工具、日志位置**均可配置；
@@ -125,7 +127,7 @@ tools/pre-execute 提前拒绝 → ctx.tools.guard() 单调守卫 → 执行工�
 | `quarantineDirName` | `_quarantine` | 清扫目标目录（位于 `tmpDirName` 下），移动而非删除 |
 | `reasonTemplate` | 见上 | 拒绝文案，支持 `{name}`、`{tmpDir}` |
 | `workspaceRoot` | 空 | **非空时优先于会话解析**（固定根/多工作区部署）；建议绝对路径 |
-| `logFile` | `<用户状态目录>/root-temp-guard.log` | 安装/拒绝/配置告警日志（默认 `~/.dsh/root-temp-guard/root-temp-guard.log`，设置 `$DSH_HOME` 时随根目录变化）；相对路径按用户状态目录解析；挂载时超过 5MB 自动轮转一次为 `.1` |
+| `logFile` | `<用户状态目录>/root-temp-guard.log` | 安装/拒绝/配置告警日志（默认 `~/.dsh/root-temp-guard/root-temp-guard.log`，设置 `$DSH_HOME` 时随根目录变化）；相对路径按用户状态目录解析；**修改立即生效**（每次写入按当前 `logFile` 解析目标），按路径首次写入时若超过 5MB 轮转为 `.1` |
 
 示例：临时目录统一叫 `scratchpad`、先灰度观察再拦截：
 
@@ -207,11 +209,11 @@ dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 
 <p align="center">
   <img src="assets/settings-page.png" alt="临时文件图形化设置页" width="520"><br>
-  <sub>0.10 版的单列设置页；0.11 起改为 6 张分组卡片，0.13 起改为隐私检查式双列布局（上图未更新）</sub>
+  <sub>图为 0.10 版的设置页；0.11 起改为 6 张分组卡片，0.13 起改为隐私检查式行布局，0.14 起改为单列卡片 + 字段 ⓘ tooltip —— 上图尚未更新</sub>
 </p>
 
 - 页面覆盖全部配置项，并分入「基本设置 / 统一临时目录 / 拦截规则 / 工具覆盖 / 回合结束清扫 / 高级」6 张卡片：启用开关、`deny`/`warn`、统一临时目录与自动准备开关、清扫策略与目标目录、额外放行名、名称正则、扩展名、额外文件/命令工具、固定根目录、日志与拒绝文案；
-- 卡片按宿主宽度排成两列；每个字段是「左侧标签、右侧控件」的一行，正则/拒绝文案等长输入独占整行，浅色和深色主题都跟随 DSH 的 `--dsw-alias-*` 令牌；
+- 卡片**单列向下排布**（设置弹窗内容区只有约 580px，两列会把标签挤成竖排）；每个字段是「左侧标签、右侧控件」的一行，正则/拒绝文案等长输入独占整行，字段说明是标签后的 ⓘ 悬停 tooltip，浅色和深色主题都跟随 DSH 的 `--dsw-alias-*` 令牌；
 - 保存前做逐字段校验：目录名必须是单层目录、名称正则必须能编译、固定根目录必须是绝对路径、额外工具名不能含空白；不合法时不会写入 profile，错误显示在对应字段下方；
 - 底部「保存与生效」卡片显示未保存修改数；「放弃修改」只丢弃当前草稿，「恢复默认」清除该字段的 profile 覆盖层（回到继承值/默认值）；保存结果与校验汇总通过右下角提示反馈；
 - 保存通过 DSH 设置服务（`ctx.configForms`）写入 profile 的 Cordis patch；Host `Config` schema 根节点是 `.volatile()`，**保存后立即生效，无需重启或重挂载**；
@@ -235,7 +237,7 @@ dsh headless --patch <含 root-temp-guard insert 的临时 yaml> "hello"
 
 ```powershell
 cd <仓库检出目录>
-npm test                        # 109 个用例，含真实文件系统 quarantine/prepare、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
+npm test                        # 122 个用例，含真实文件系统 quarantine/prepare、Config schema、客户端 bundle、显示元数据、发布门禁与推广资产测试
 npm run pack:check              # 直接问 npm 要真实打包清单：应为 22 个文件，含 cordis.patch.yml 与 locale/，不含 test/、docs/、state/
 npm run verify                  # 上面两步的合集；npm publish 前的 prepublishOnly 会自动执行它
 Get-Content "$env:USERPROFILE\.dsh\root-temp-guard\root-temp-guard.log"
@@ -248,7 +250,8 @@ Get-Content "$env:USERPROFILE\.dsh\root-temp-guard\root-temp-guard.log"
 2026-11-03T... deny source=tool tool=pwsh reason=禁止在仓库根目录创建临时项 "_tmp_probe"...
 2026-11-03T... deny source=fs tool=write target=...\tmp\link\_tmp_x\a.txt reason=...
 2026-11-03T... quarantine.moved name=_tmp_sneaky -> ...\tmp\_quarantine\2026-11-03T...-_tmp_sneaky
-2026-11-03T... quarantine.done moved=1 dir=...\tmp\_quarantine
+2026-11-03T... quarantine.done moved=1 pending=0 active=0 cause=turn dir=...\tmp\_quarantine
+2026-11-03T... quarantine.deferred root=... active=1 cause=turn sessions=session-b   # 无"所有活跃会话启动后新增"的条目时
 2026-11-03T... plugin.disposed
 ```
 
@@ -267,6 +270,7 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 ```
 
 - **`npm run pack:check`**（`scripts/check-pack.mjs`）不重复 `files` 白名单，而是直接问 npm 要真实清单（`npm pack --dry-run --json`），断言三件事：运行时文件齐全（`index.mjs`、`cordis.patch.yml`、`lib/client.js`、两份 locale、图标、vendored schema、README/LICENSE）；开发与本地文件未被打包（`state/`、`docs/`、`test/`、`scripts/`、`.github/`、点文件、`*.log`、`*.tgz`）；`files` 里没有已经匹配不到任何文件的失效条目；
+- **`docs/index.json` 已改为 registry 驱动**：它由 `npm run market:index` 从 npm registry 重新生成，**不要手改**；发布后先运行 `npm run market:index`，再提交 `docs/`（GitHub Pages 自动刷新）；
 - **`prepublishOnly`** 已设为 `npm run verify`：`npm publish` 之前测试与打包清单必然通过，不依赖人工记得跑；本地发布时 token 来自 `~/.npmrc`；
 - **CI 发布**：推送 `v*` tag 触发 `.github/workflows/publish.yml`，先校验 tag 与 `package.json` 版本一致，再以 `--provenance --access public` 发布。认证二选一：npmjs.com 上配置 **Trusted Publishing**（推荐，无需密钥、无需 OTP），或把 granular token 存成 `NPM_TOKEN` secret 并取消工作流里对应注释。已在 npm 上的版本会被跳过而不是重复发布；本地 `npm publish` 需要账号的一次性密码（OTP）。
 - 本仓库**不放** `.npmrc`：它已被 `.gitignore` 忽略，避免发布 token 被提交进公开仓库。
@@ -278,7 +282,7 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
   - 在 DSH 中订阅：**插件 → 实验性插件 → 打开「自定义插件市场」→「发现」→「添加索引源」**，粘贴上面的地址
   - 索引从 **npm** 安装：列出所有未弃用、声明了 `dsh.bundle` 的已发布版本（含各自真实发布时间与 `engines.dsh`）；并声明分类 `dev`、标签（workspace / hygiene / settings）与排序键 `github_stars`、`npm_weekly_downloads`（指标读取失败时按格式省略该项）
   - 生成/更新：**先 `npm publish`，再** `npm run market:index`——脚本会拒绝把尚未发布的版本写进索引，并同时把图标复制到 `docs/icons/`；提交 `docs/` 后 Pages 自动刷新
-  - 索引已用官方校验器 `@deepseek-ai/dsh-plugin-market-index@0.2.2-rc.5` 的 `parseMarketIndex` + `marketInstallTarget` 校验通过
+  - 索引已用 DSH 0.3.0-rc.4 自带的 `@deepseek-ai/dsh-plugin-market-index` 的 `parseMarketIndex` + `marketInstallTarget` 校验通过
 - **awesome-dsh-plugin**：条目 `data/plugins/lizhijie429__dsh-root-temp-guard.yml` 已收录（[PR #11726](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/11726)，已合并）
 - **DSH Plugin Hub**：<https://dshpluginhub.ai/zh/plugins/dsh-root-temp-guard>（第三方目录，按 GitHub 仓库自动收录）
 - **DSH Hub**：<https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard>（第三方目录，按仓库/README 自动同步）
@@ -290,6 +294,7 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 
 | 版本 | 主要内容 |
 | --- | --- |
+| `0.15.0` | 并发会话下清扫真正执行：每个 `turn/end` 都清扫，只移动"所有仍活跃会话启动之后才出现"的临时项（另一个活跃会话启动前已存在的条目不移动），不再像以前那样一直 `quarantine.deferred`；会话被移入 `tmp-wt` / `tmp/<任务名>` 子目录时该子树内目标放行、根级临时项仍拦截；`logFile` 修改立即生效；配置告警在 `loader/volatile-update` 后重新写日志；行配置页在缺少 `configForms.whileServed` 时安全跳过；`engines.dsh` → `^0.3.0-rc.4`、`engines.node` → `>=24.9` |
 | `0.14.1` | 修复设置页 tooltip 被裁剪：气泡改为固定定位并按 ⓘ 图标位置计算，横向夹在窗口内、上方无空间时翻到下方、箭头跟随图标；宽度上限改为视口自适应。配置项、默认值与保存机制不变 |
 | `0.14.0` | 设置页字段说明改为标签后的 ⓘ 悬停 tooltip（深色气泡 + 箭头 + 淡入），去掉控件下方小字；卡片由两列改为单列向下排布，修复窄设置面板里的标签竖排；配置项、默认值与保存机制不变 |
 | `0.13.0` | 设置页按隐私检查的 UI 重构：标题 + 「即时生效」徽标、两列卡片网格、标签/控件行布局、底部保存卡片与 toast 反馈；配置项、默认值与保存机制不变 |
@@ -316,12 +321,12 @@ git tag v<版本> && git push origin main --tags      # 4) 打 tag（必须与 p
 - **agentless 调用不拦截**：没有 session 的调用拿不到工作区上下文，守卫直接放行（fail-open）。
 - **远程执行主机（exec-host）不在覆盖范围**：DSH 0.3 起工具调用可切到远程执行主机，此时工作区根与 `fs/*-intent` 的 target 都是远端路径；本插件按本地根比较会视为"工作区外"而放行（fail-open），远端临时项由该主机的沙箱/工作区策略负责。
 - **图形化设置页只在 Web 客户端可用**：入口是「设置 → 临时文件」（`settings.section`，绝对路径插入也有）与已安装包的插件行配置（`plugins.row.config`）；headless / ACP 等没有浏览器半侧的 profile 不显示设置页，也不会加载 `lib/client.js`，这些部署仍用 `cordis.patch.yml` 编辑。设置页还要求 DSH 自带的 settings/config-editor 服务（0.2.2 及以后的基础组合包均提供）。
-- **工作区根目录随会话目录移动**：`enter_worktree` / SDK `setWorkingDirectory` 把会话切到另一个检出后，守卫保护的是**新检出**的根目录（原项目由沙箱边界负责）；若只是被移到原目录的子目录，则边界回退到原目录。需要固定时配置 `workspaceRoot`。
+- **工作区根目录随会话目录移动**：`enter_worktree` / SDK `setWorkingDirectory` 把会话切到另一个检出后，守卫保护的是**新检出**的根目录（原项目由沙箱边界负责）；若只是被移到原目录的子目录，则边界回退到原目录，并放行该子目录子树内的写入。需要固定时配置 `workspaceRoot`。
 - **Config schema 有意宽松**：根节点 `.volatile()` + 字段 `any` 让旧配置不会因类型不符而加载失败，也保证设置页可编辑；非法值仍由运行时 `normalizeConfig` 告警并按默认值回退，因此表单里填错不会"存不进去"，但运行时行为按回退值执行。
-- **子代理 / workflow / PTC 覆盖未做端到端验证**：机制上走同一注册表，但未集成测试；不要把这条当保证（并发会话的清扫已按 root 延迟到最后回合，见"四层拦截"）。
-- **清扫语义**：turn/start 前已存在的临时目录不会被动；baseline 读取失败时跳过该 root；移动而非删除（`tmp/_quarantine/` 可恢复）；单次最多移动 50 个，超出/失败项进入 pending 由后续回合重试（最多记 500 个/root）；`mode: warn` 下只记 `would-move` 不移动。若某后台进程仍在写该目录，重命名可能失败并记录 `quarantine.move-failed`（同样进入 pending）。
+- **子代理 / workflow / PTC 覆盖未做端到端验证**：机制上走同一注册表，但未集成测试；不要把这条当保证（并发会话的清扫已按"所有活跃会话启动之后新增"的语义执行，见"四层拦截"）。
+- **清扫语义**：每个 `turn/end` / `session/disposed` 都尝试清扫；只移动"所有仍活跃会话启动之后才出现"、不在 allowlist、符合临时名规则的根目录条目——另一个活跃会话启动前已存在的条目不会被移动；无新条目时记 `quarantine.deferred`（列出仍占用该根目录的会话）。已知窗口：别的会话启动之后才由其它会话创建的临时项，可能被先结束的回合清扫。baseline / 启动快照读取失败时跳过该 root；移动而非删除（`tmp/_quarantine/` 可恢复）；单次最多移动 50 个，超出/失败项进入 pending 由后续回合重试（最多记 500 个/root）；`mode: warn` 下只记 `would-move` 不移动。若某后台进程仍在写该目录，重命名可能失败并记录 `quarantine.move-failed`（同样进入 pending）。
 - **自动修改 `.gitignore`**：只写工作区根目录的 `.gitignore`（不会去改父仓库的）；工作区不在 Git 仓库内也会写入，只读或不可写时只记录 `prepare.ignore-write-failed`。
-- **日志**：挂载时轮转一次（>5MB → `.1`），运行期间不轮转；写失败被吞。
+- **日志**：按路径首次写入时轮转一次（>5MB → `.1`），运行期间不轮转；修改 `logFile` 立即生效（每次写入按当前配置解析目标）；写失败被吞。
 - **fail-open**：内部异常放行并记录 `guard.error` / `pre-execute.error` / `fs-intent.error`。
 
 ## 卸载

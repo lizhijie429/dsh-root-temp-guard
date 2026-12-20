@@ -6,8 +6,8 @@ the two packages below are vendored instead of declared as npm dependencies.
 
 | Directory | Upstream package | Version | License |
 | --- | --- | --- | --- |
-| `schemastery/` | [`@deepseek-ai/schemastery`](https://www.npmjs.com/package/@deepseek-ai/schemastery) | 3.19.0 | MIT (see `schemastery/LICENSE`) |
-| `cosmokit/` | [`@deepseek-ai/cosmokit`](https://www.npmjs.com/package/@deepseek-ai/cosmokit) | 1.9.0 | MIT (see `cosmokit/LICENSE`) |
+| `schemastery/` | [`@deepseek-ai/schemastery`](https://www.npmjs.com/package/@deepseek-ai/schemastery) | 3.20.1 | MIT (see `schemastery/LICENSE`) |
+| `cosmokit/` | [`@deepseek-ai/cosmokit`](https://www.npmjs.com/package/@deepseek-ai/cosmokit) | 1.10.1 | MIT (see `cosmokit/LICENSE`) |
 
 Only changes: `schemastery/index.mjs` imports `../cosmokit/index.mjs` instead of
 the bare `@deepseek-ai/cosmokit` specifier; `cosmokit/index.js` was renamed to

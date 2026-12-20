@@ -15,7 +15,8 @@ process.env.DSH_HOME = mkdtempSync(path.join(tmpdir(), 'root-temp-guard-home-'))
 /**
  * Capture what apply() registers with a mocked context.
  * `options.get` overrides service lookup; `options.cwd` sets the current working
- * directory returned by the workingDirectory service.
+ * directory returned by the workingDirectory service; `options.rawConfig` passes
+ * a custom (e.g. root-volatile, live) configuration object to apply().
  */
 function mount(options = {}) {
   const captured = { guard: undefined, disposed: false, listeners: {} }
@@ -43,7 +44,8 @@ function mount(options = {}) {
       ;(captured.listeners[name] ??= []).push(listener)
     },
   }
-  apply(ctx, { logFile: 'state/apply-test.log', ...(options.config ?? {}) })
+  const rawConfig = options.rawConfig ?? { logFile: 'state/apply-test.log', ...(options.config ?? {}) }
+  apply(ctx, rawConfig)
   return captured
 }
 
@@ -110,6 +112,27 @@ test('0.3: a worktree boundary outside the original directory stays authoritativ
   assert.equal(guard(call('write', { file_path: 'tmp/20261103-x/a.txt' })), undefined)
   // A temp entry back at the original project is not the current boundary.
   assert.equal(guard(call('write', { file_path: path.join(ROOT, '_tmp_x', 'a.txt') })), undefined)
+})
+
+test('B2: a session moved into a temp-named subdirectory keeps its workspace usable', () => {
+  // root = the session's original directory, cwd = its temp-named subdirectory
+  // (D:/proj + D:/proj/tmp-wt), i.e. exactly the widened-boundary case.
+  const cwd = path.join(ROOT, 'tmp-wt')
+  const { guard, listeners } = mount({ cwd, sandboxRoot: cwd })
+  // Everything below the subdirectory is legal: the old code denied the whole
+  // subtree because the root-level name of the boundary looks like a temp entry.
+  assert.equal(guard(exec('write', { file_path: 'src/a.ts' })), undefined)
+  assert.equal(guard(exec('write', { file_path: 'notes.md' })), undefined)
+  assert.equal(guard(exec('pwsh', { command: 'New-Item x.txt' })), undefined)
+  // Entries at the real workspace root are still denied.
+  assert.match(guard(exec('write', { file_path: path.join(ROOT, 'x.tmp') })), /x\.tmp/)
+  assert.match(guard(exec('write', { file_path: '../x.tmp' })), /x\.tmp/)
+  assert.match(guard(exec('write', { file_path: '../_tmp_x/a.txt' })), /_tmp_x/)
+  // The resolved-target layer agrees.
+  const allowed = { displayPath: path.join(cwd, 'src', 'a.ts'), targetKey: path.join(cwd, 'src', 'a.ts') }
+  assert.equal(listeners['fs/write-intent'][0](allowed, exec('write', {}), () => 'ok'), 'ok')
+  const denied = { displayPath: path.join(ROOT, '_tmp_x', 'a.txt'), targetKey: path.join(ROOT, '_tmp_x', 'a.txt') }
+  assert.throws(() => listeners['fs/write-intent'][0](denied, exec('write', {}), () => 'ok'), /_tmp_x/)
 })
 
 test('config.workspaceRoot overrides the session-resolved root', () => {
@@ -191,6 +214,65 @@ test('deny mode logs a plain deny for the same call', () => {
   assert.match(logged, /deny source=tool/)
   assert.equal(logged.includes('would-deny'), false)
   rmSync(logFile, { force: true })
+})
+
+test('B3: a logFile change takes effect immediately, without a remount', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'root-temp-guard-logfile-'))
+  try {
+    const first = path.join(dir, 'first.log')
+    const second = path.join(dir, 'nested', 'second.log')
+    // What the loader passes for the root-volatile Config schema: a stable ref
+    // whose value the settings page swaps in place.
+    const live = {
+      value: { logFile: first },
+      get() {
+        return this.value
+      },
+    }
+    const { guard } = mount({ rawConfig: live })
+    assert.match(guard(exec('write', { file_path: '_tmp_a/a.txt' })), /_tmp_a/)
+    assert.match(readFileSync(first, 'utf8'), /deny source=tool.*_tmp_a/)
+
+    live.value = { logFile: second }
+    assert.match(guard(exec('write', { file_path: '_tmp_b/a.txt' })), /_tmp_b/)
+    const moved = readFileSync(second, 'utf8')
+    assert.match(moved, /deny source=tool.*_tmp_b/)
+    // The previous destination is not written to any more.
+    assert.equal(readFileSync(first, 'utf8').includes('_tmp_b'), false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('B3: config warnings are re-emitted after loader/volatile-update', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'root-temp-guard-warnings-'))
+  try {
+    const logFile = path.join(dir, 'volatile.log')
+    const live = {
+      value: { logFile, mode: 'bogus' },
+      get() {
+        return this.value
+      },
+    }
+    const { listeners } = mount({ rawConfig: live })
+    const warningLines = () =>
+      readFileSync(logFile, 'utf8')
+        .split('\n')
+        .filter(line => line.includes('config.warning'))
+    assert.equal(warningLines().some(line => line.includes('mode')), true)
+
+    // The settings page commits a volatile-only change: the warning set is
+    // recomputed and logged again instead of leaving the old line as the truth.
+    const before = warningLines().length
+    live.value = { logFile, mode: 'bogus', enabled: 'yes' }
+    const listener = listeners['loader/volatile-update']?.[0]
+    assert.equal(typeof listener, 'function')
+    listener()
+    assert.equal(warningLines().length > before, true)
+    assert.equal(warningLines().some(line => line.includes('enabled')), true)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('quarantine watcher subscribes to session/event and session/disposed; quarantine:off is checked live', () => {

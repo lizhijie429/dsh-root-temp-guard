@@ -160,7 +160,7 @@ test('client bundle registers the settings section and the row page, never plugi
   assert.equal(registered.some(entry => entry.options.name === 'settings.plugins.tab'), false)
 
   assert.equal(section.options.id, 'root-temp-guard')
-  assert.equal(section.options.order, 200)
+  assert.equal(section.options.order, 70)
   assert.equal(typeof section.options.label, 'function')
   // `settings.section` takes only id/order/label; the label thunk localizes.
   assert.equal(Object.hasOwn(section.options, 'locale'), false)
@@ -170,6 +170,34 @@ test('client bundle registers the settings section and the row page, never plugi
   assert.equal(dictionaries.length, 1)
   assert.equal(typeof dictionaries[0].dict.zh.field_enabled, 'string')
   assert.equal(typeof dictionaries[0].dict.en.field_enabled, 'string')
+})
+
+test('B5: a host without configForms.whileServed mounts without throwing or registering', () => {
+  const { exports } = loadClientModule()
+  const registered = []
+  const ctx = {
+    locale: { bind: () => key => key, register: () => () => {} },
+    configForms: {
+      // No `whileServed`: the client cannot know when the namespace is served,
+      // so both the row page and the settings section stay unregistered instead
+      // of throwing during mount (a render-time crash would lose the page).
+      get: () => makeFormController(READY_VALUE),
+    },
+    slots: {
+      inject(_name, callback) {
+        return callback()
+      },
+      register(options, component) {
+        registered.push({ options, component })
+        return () => {}
+      },
+    },
+    effect(effect) {
+      effect()
+    },
+  }
+  assert.doesNotThrow(() => exports.apply(ctx))
+  assert.equal(registered.length, 0)
 })
 
 test('settings page renders grouped sections with fields and a summary view', () => {

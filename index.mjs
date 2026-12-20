@@ -51,7 +51,7 @@ export { Config }
 /** The tool registry is the only service this plugin requires. */
 export const inject = ['tools']
 
-/** Rotate the audit log once it passes this size (checked at mount only). */
+/** Rotate the audit log once it passes this size (checked on the first write per path). */
 const LOG_MAX_BYTES = 5 * 1024 * 1024
 
 /**
@@ -66,15 +66,6 @@ export function apply(ctx, rawConfig) {
   const stateDir = resolveStateDir()
   try {
     const config = normalizeConfig(currentConfigValue(rawConfig) ?? {}, stateDir)
-    log = createLog(config.logFile)
-    for (const message of config.warnings) {
-      log(`config.warning ${message}`)
-      try {
-        ctx.logger?.warn?.(`[root-temp-guard] ${message}`)
-      } catch {
-        /* host logger is optional */
-      }
-    }
 
     /**
      * Read the live config. With the root-volatile `Config` schema the loader
@@ -86,6 +77,40 @@ export function apply(ctx, rawConfig) {
         return normalizeConfig(currentConfigValue(rawConfig) ?? {}, stateDir)
       } catch {
         return config
+      }
+    }
+
+    // The log destination is resolved per line (`configNow().logFile`), so
+    // changing `logFile` on the settings page writes to the new file at once
+    // instead of keeping the mount-time path for the life of the process.
+    log = createLog(() => configNow().logFile)
+
+    /**
+     * Emit the live config warnings: once at mount, and again after a
+     * volatile-only settings update (DSH dispatches `loader/volatile-update` to
+     * the owning fiber). Without the second pass a fixed typo would leave the
+     * old `config.warning` as the last word in the audit log until a restart.
+     */
+    const logWarnings = () => {
+      try {
+        for (const message of configNow().warnings) log(`config.warning ${message}`)
+      } catch {
+        /* logging must never break mounting */
+      }
+    }
+    for (const message of config.warnings) {
+      try {
+        ctx.logger?.warn?.(`[root-temp-guard] ${message}`)
+      } catch {
+        /* host logger is optional */
+      }
+    }
+    logWarnings()
+    if (typeof ctx.on === 'function') {
+      try {
+        ctx.on('loader/volatile-update', logWarnings)
+      } catch {
+        /* an older loader may not dispatch the event */
       }
     }
 
@@ -120,14 +145,24 @@ export function apply(ctx, rawConfig) {
      * both miss temp entries created at the project root and wrongly deny legal
      * writes below the configured `tmp/` directory. A boundary that is not
      * nested inside the original directory (a worktree) is used as-is.
+     *
+     * The widened case also reports `widened: true`: the subdirectory the
+     * Session works in may itself be named like a temp entry (`tmp-wt`,
+     * `tmp/20261103-x`), so evaluators must allow every target below `cwd` and
+     * judge only entries directly in `root`. Old evaluator callers that omit
+     * the flag keep the previous behaviour.
+     *
+     * @param {any} exec
+     * @returns {{ root: string | undefined, cwd: string | undefined, widened: boolean }}
      */
     const resolveContext = exec => {
       const session = exec?.agent?.session
       const cwd = resolveCwd(ctx, session)
       const current = configNow()
 
-      if (current.workspaceRoot.length > 0) return { root: current.workspaceRoot, cwd }
-      if (session === undefined) return { root: undefined, cwd } // agentless: no workspace to judge
+      if (current.workspaceRoot.length > 0) return { root: current.workspaceRoot, cwd, widened: false }
+      // agentless: no workspace to judge
+      if (session === undefined) return { root: undefined, cwd, widened: false }
 
       const headerRoot =
         typeof session.header?.cwd === 'string' && session.header.cwd.length > 0 ? session.header.cwd : ''
@@ -147,10 +182,11 @@ export function apply(ctx, rawConfig) {
       if (headerRoot.length > 0 && policyRoot.length > 0) {
         // A boundary nested inside the Session's original directory is widened
         // back to that directory; any other boundary (a worktree) is kept.
-        return { root: isNestedInside(policyRoot, headerRoot) ? headerRoot : policyRoot, cwd }
+        if (isNestedInside(policyRoot, headerRoot)) return { root: headerRoot, cwd, widened: true }
+        return { root: policyRoot, cwd, widened: false }
       }
       const root = headerRoot.length > 0 ? headerRoot : policyRoot
-      return { root: root.length > 0 ? root : cwd, cwd }
+      return { root: root.length > 0 ? root : cwd, cwd, widened: false }
     }
 
     /**
@@ -168,8 +204,8 @@ export function apply(ctx, rawConfig) {
     const guard = exec => {
       try {
         const current = configNow()
-        const { root, cwd } = resolveContext(exec)
-        const reason = evaluate(exec, current, { root, cwd })
+        const { root, cwd, widened } = resolveContext(exec)
+        const reason = evaluate(exec, current, { root, cwd, widened })
         if (reason !== undefined) {
           void preparer.ensure(root)
           // `warn` allows the call, so the audit line must not claim a denial.
@@ -195,8 +231,8 @@ export function apply(ctx, rawConfig) {
       const advance = () => (typeof next === 'function' ? next() : undefined)
       try {
         const current = configNow()
-        const { root, cwd } = resolveContext(exec)
-        const reason = evaluate(exec, current, { root, cwd })
+        const { root, cwd, widened } = resolveContext(exec)
+        const reason = evaluate(exec, current, { root, cwd, widened })
         if (reason !== undefined) void preparer.ensure(root)
         if (reason !== undefined && current.mode !== 'warn') {
           log(`deny source=tool stage=pre tool=${forLog(exec?.name)} reason=${forLog(reason)}`)
@@ -250,8 +286,8 @@ export function apply(ctx, rawConfig) {
       let current
       try {
         current = configNow()
-        const { root, cwd } = resolveContext(actor)
-        reason = evaluateTarget(target, current, { root, cwd, canonicalRoot: canonicalRootOf(root) })
+        const { root, cwd, widened } = resolveContext(actor)
+        reason = evaluateTarget(target, current, { root, cwd, widened, canonicalRoot: canonicalRootOf(root) })
       } catch (error) {
         log(`fs-intent.error ${forLog(error?.message ?? error)}`)
         return next()
@@ -356,20 +392,43 @@ function isNestedInside(child, parent) {
 }
 
 /**
- * Build an append-only audit log (rotated once at mount). Never throws.
- * @param {string} file - absolute log file path.
+ * Build an append-only audit log. Never throws.
+ *
+ * The destination is resolved on every write through `resolveFile`, so a
+ * `logFile` change from the settings page takes effect immediately. The
+ * per-path work (one-time size rotation, directory creation) is cached by path
+ * and only redone when the resolved path changes — never `stat`ed per line.
+ *
+ * @param {() => string} resolveFile - returns the current absolute log file path.
  * @returns {(line: string) => void}
  */
-function createLog(file) {
-  const target = file
-  try {
-    if (statSync(target).size > LOG_MAX_BYTES) renameSync(target, `${target}.1`)
-  } catch {
-    /* no log yet, or rotation failed: keep appending */
-  }
+function createLog(resolveFile) {
+  /** Path whose one-time rotation already ran. */
+  let rotatedFor = ''
+  /** Directory already created for the current path. */
+  let ensuredDir = ''
   return line => {
+    let target = ''
     try {
-      mkdirSync(dirname(target), { recursive: true })
+      target = resolveFile()
+    } catch {
+      return
+    }
+    if (typeof target !== 'string' || target.length === 0) return
+    try {
+      if (rotatedFor !== target) {
+        rotatedFor = target
+        try {
+          if (statSync(target).size > LOG_MAX_BYTES) renameSync(target, `${target}.1`)
+        } catch {
+          /* no log yet, or rotation failed: keep appending */
+        }
+      }
+      const directory = dirname(target)
+      if (ensuredDir !== directory) {
+        mkdirSync(directory, { recursive: true })
+        ensuredDir = directory
+      }
       appendFileSync(target, `${new Date().toISOString()} ${line}\n`, 'utf8')
     } catch {
       /* swallow logging failures */
