@@ -41,7 +41,7 @@
 | `denyNamePatterns` / `denyFileExtensions` | 见 README | 根目录临时名 / 临时文件扩展名 |
 | `extraWriteTools` / `extraShellTools` | `[]` | 追加覆盖的工具名 |
 | `quarantine` | `strict` | `off` 关闭清扫；`quarantineDirName` 默认为 `_quarantine` |
-| `workspaceRoot` | 空 | 非空时固定根目录，优先于会话解析 |
+| `workspaceRoot` | 空 | 非空时固定根目录，优先于会话解析；必须存在且可访问，否则工具与 fs-intent 均 fail-closed |
 | `logFile` | 状态目录下 `root-temp-guard.log` | 绝对路径或相对状态目录；修改立即生效 |
 | `reasonTemplate` | 内置中文文案 | 支持 `{name}` / `{tmpDir}` |
 
@@ -78,7 +78,7 @@
 
 ## 兼容性
 
-- 版本：`0.15.4`；
+- 版本：`0.15.5`；
 - `engines.dsh`: `^0.3.0-rc.4`（0.3.0-rc.4 及后续 0.3.x，拒绝 0.4.0）；
 - `engines.node`: `>=24.9`；
 - 零运行时依赖，仅用 Node 内置模块；schemastery / cosmokit 以 `vendor/` 副本提供。

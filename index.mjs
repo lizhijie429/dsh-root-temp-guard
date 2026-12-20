@@ -132,6 +132,23 @@ export function apply(ctx, rawConfig) {
     }
 
     /**
+     * A pinned workspaceRoot is a hard boundary. If it is missing, unreadable,
+     * or not a directory, every write would otherwise look outside the boundary
+     * and the guard would silently fail open. Refuse mutations until the
+     * configuration is repaired instead.
+     */
+    const workspaceRootProblem = current => {
+      const root = typeof current.workspaceRoot === 'string' ? current.workspaceRoot : ''
+      if (root.length === 0) return undefined
+      try {
+        if (!statSync(root).isDirectory()) return `workspaceRoot is not a directory: ${root}`
+      } catch (error) {
+        return `workspaceRoot is unavailable: ${root} (${error?.code ?? error?.message ?? error})`
+      }
+      return undefined
+    }
+
+    /**
      * Root boundary + current working directory for one call.
      *
      * `sandboxPolicy.resolve({ session }).workspaceRoot` is DSH's workspace
@@ -204,6 +221,11 @@ export function apply(ctx, rawConfig) {
     const guard = exec => {
       try {
         const current = configNow()
+        const rootProblem = current.enabled === true ? workspaceRootProblem(current) : undefined
+        if (rootProblem !== undefined) {
+          log(`deny source=tool tool=${forLog(exec?.name)} reason=${forLog(rootProblem)}`)
+          return rootProblem
+        }
         const { root, cwd, widened } = resolveContext(exec)
         const reason = evaluate(exec, current, { root, cwd, widened })
         if (reason !== undefined) {
@@ -231,6 +253,11 @@ export function apply(ctx, rawConfig) {
       const advance = () => (typeof next === 'function' ? next() : undefined)
       try {
         const current = configNow()
+        const rootProblem = current.enabled === true ? workspaceRootProblem(current) : undefined
+        if (rootProblem !== undefined) {
+          log(`deny source=tool stage=pre tool=${forLog(exec?.name)} reason=${forLog(rootProblem)}`)
+          return { kind: 'deny', reason: rootProblem }
+        }
         const { root, cwd, widened } = resolveContext(exec)
         const reason = evaluate(exec, current, { root, cwd, widened })
         if (reason !== undefined) void preparer.ensure(root)
@@ -284,14 +311,21 @@ export function apply(ctx, rawConfig) {
     const fsGuard = (target, actor, next) => {
       let reason
       let current
+      let rootProblem
       try {
         current = configNow()
-        const { root, cwd, widened } = resolveContext(actor)
-        reason = evaluateTarget(target, current, { root, cwd, widened, canonicalRoot: canonicalRootOf(root) })
+        rootProblem = current.enabled === true ? workspaceRootProblem(current) : undefined
+        if (rootProblem !== undefined) {
+          log(`deny source=fs tool=${forLog(actor?.name)} target=${forLog(target?.displayPath)} reason=${forLog(rootProblem)}`)
+        } else {
+          const { root, cwd, widened } = resolveContext(actor)
+          reason = evaluateTarget(target, current, { root, cwd, widened, canonicalRoot: canonicalRootOf(root) })
+        }
       } catch (error) {
         log(`fs-intent.error ${forLog(error?.message ?? error)}`)
         return next()
       }
+      if (rootProblem !== undefined) throw new Error(rootProblem)
       if (reason !== undefined) {
         // Same audit wording as the tool guard: `warn` keeps the write alive.
         const verdict = current.mode === 'warn' ? 'would-deny' : 'deny'

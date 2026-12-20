@@ -136,13 +136,55 @@ test('B2: a session moved into a temp-named subdirectory keeps its workspace usa
 })
 
 test('config.workspaceRoot overrides the session-resolved root', () => {
-  const pinned = process.platform === 'win32' ? 'D:\\other\\ws' : '/home/user/other-ws'
-  const { guard } = mount({ get: () => undefined, config: { workspaceRoot: pinned } })
-  assert.match(guard(exec('write', { file_path: path.join(pinned, '_tmp_x', 'a.txt') })), /_tmp_x/)
-  // The session cwd is no longer the boundary in pinned-root mode.
-  assert.equal(guard(exec('write', { file_path: 'tmp/20261103-x/a.txt' })), undefined)
+  const pinned = mkdtempSync(path.join(tmpdir(), 'root-temp-guard-pinned-'))
+  try {
+    const { guard } = mount({ get: () => undefined, config: { workspaceRoot: pinned } })
+    assert.match(guard(exec('write', { file_path: path.join(pinned, '_tmp_x', 'a.txt') })), /_tmp_x/)
+    // The session cwd is no longer the boundary in pinned-root mode.
+    assert.equal(guard(exec('write', { file_path: 'tmp/20261103-x/a.txt' })), undefined)
+  } finally {
+    rmSync(pinned, { recursive: true, force: true })
+  }
 })
 
+test('an unusable pinned workspaceRoot fails closed for tool and fs layers', () => {
+  const missing = path.join(tmpdir(), `root-temp-guard-missing-${process.pid}-${Date.now()}`)
+  const logFile = path.join(tmpdir(), `root-temp-guard-root-${process.pid}-${Date.now()}.log`)
+  try {
+    const { guard, listeners } = mount({ get: () => undefined, config: { workspaceRoot: missing, logFile } })
+    assert.match(guard(exec('write', { file_path: 'ordinary.txt' })), /workspaceRoot is unavailable/)
+    assert.throws(
+      () =>
+        listeners['fs/write-intent'][0](
+          { displayPath: path.join(missing, 'ordinary.txt'), targetKey: path.join(missing, 'ordinary.txt') },
+          exec('write', {}),
+          () => 'ok',
+        ),
+      /workspaceRoot is unavailable/,
+    )
+    assert.match(readFileSync(logFile, 'utf8'), /deny source=tool.*workspaceRoot is unavailable/)
+    assert.match(readFileSync(logFile, 'utf8'), /deny source=fs.*workspaceRoot is unavailable/)
+  } finally {
+    rmSync(missing, { recursive: true, force: true })
+    rmSync(logFile, { force: true })
+  }
+})
+test('enabled=false still wins over an unusable pinned workspaceRoot', () => {
+  const missing = path.join(tmpdir(), `root-temp-guard-disabled-${process.pid}-${Date.now()}`)
+  const { guard, listeners } = mount({
+    get: () => undefined,
+    config: { enabled: false, workspaceRoot: missing },
+  })
+  assert.equal(guard(exec('write', { file_path: 'ordinary.txt' })), undefined)
+  assert.equal(
+    listeners['fs/write-intent'][0](
+      { displayPath: path.join(missing, 'ordinary.txt'), targetKey: path.join(missing, 'ordinary.txt') },
+      exec('write', {}),
+      () => 'ok',
+    ),
+    'ok',
+  )
+})
 test('guard fails open when the evaluator throws', () => {
   const { guard } = mount()
   const hostile = {

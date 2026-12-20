@@ -76,21 +76,21 @@ dsh plugin --profile web add dsh-root-temp-guard
 | `tmpDirName` | `tmp` | 统一临时目录名，必须是单层路径段 |
 | `ensureTmpDir` | `true` | 缺少临时目录时自动创建 |
 | `ensureGitignore` | `true` | 自动向根 `.gitignore` 写入 `/<tmpDir>/` |
-| `allowRootNames` | `[]` | 额外放行的根目录名 |
+| `allowRootNames` | `[]` | 额外放行的根目录名，必须是单层名称 |
 | `denyNamePatterns` | 内置临时名正则 | 整体替换默认名称规则 |
-| `denyFileExtensions` | `.log`, `.tmp`, `.bak`, `.orig`, `.rej` | 根目录临时文件扩展名 |
+| `denyFileExtensions` | `.log`, `.tmp`, `.bak`, `.orig`, `.rej` | 根目录临时文件扩展名；缺少点号会在 profile 配置中自动补齐并告警，设置页会直接拒绝 |
 | `extraWriteTools` | `[]` | 追加按文件路径判断的工具 |
 | `extraShellTools` | `[]` | 追加按命令文本判断的工具 |
 | `quarantine` | `strict` | 回合结束清扫：`strict` / `off` |
-| `quarantineDirName` | `_quarantine` | 清扫目标子目录，位于统一临时目录下 |
-| `workspaceRoot` | 空 | 留空跟随会话；仅在多工作区部署时固定 |
+| `quarantineDirName` | `_quarantine` | 清扫目标子目录，位于统一临时目录下；非法值告警并回退默认值 |
+| `workspaceRoot` | 空 | 留空跟随会话；固定时必须存在且可访问，否则写入 fail-closed |
 | `logFile` | 状态目录内日志 | 相对路径按状态目录解析，修改即时生效 |
 | `reasonTemplate` | 内置文案 | 支持 `{name}` 与 `{tmpDir}` 占位符 |
 
 ## 覆盖范围与限制
 
 - 覆盖 DSH 内置文件工具和命令工具；MCP / 第三方工具需通过 `extraWriteTools` 或 `extraShellTools` 追加。
-- 命令类检查是启发式：`node -e`、变量展开、管道拼接、脚本内部间接创建目录等仍可能绕过。
+- 命令类检查是启发式且按独立命令段检查：只有包含创建动词/重定向的段才检查路径，`-match`/`-like` 等比较值和内容参数不会误判为路径；`node -e`、变量展开、管道拼接、脚本内部间接创建目录等仍可能绕过。
 - 这是**卫生 / 约定守卫**，不是安全边界；真正的边界是 DSH 沙箱。
 - 工作区外路径不干预，交给 DSH 沙箱策略。
 - 远程执行主机（`exec.host`）不在覆盖范围。

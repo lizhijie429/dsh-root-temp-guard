@@ -173,13 +173,38 @@ test('str_replace_editor: read-only view is allowed, create at root temp name is
   assert.match(check('str_replace_editor', { command: 'create', path: '_tmp_new/x.md' }), /_tmp_new/)
 })
 
+test('shell checks are segment-scoped and ignore content/comparison operands', () => {
+  // A creation verb in one command must not make literals in a later,
+  // independent command look like creation targets.
+  assert.equal(
+    check('pwsh', { command: 'New-Item -ItemType Directory tmp/ok; Write-Output "audit.log"' }),
+    undefined,
+  )
+  assert.equal(
+    check('pwsh', { command: 'New-Item -ItemType Directory tmp/ok | Out-Null; Get-ChildItem -Filter "*.log"' }),
+    undefined,
+  )
+  assert.equal(
+    check('pwsh', { command: 'New-Item -ItemType Directory tmp/ok; Where-Object Name -match "audit.log"' }),
+    undefined,
+  )
+  assert.equal(
+    check('pwsh', { command: 'Set-Content -Path tmp/ok/result.txt -Value "audit.log"' }),
+    undefined,
+  )
+  // A real root-level creation in a mutating segment is still denied.
+  assert.match(
+    check('pwsh', { command: 'New-Item -ItemType Directory tmp/ok; New-Item -ItemType File build.log' }),
+    /build\.log/,
+  )
+})
+
 test('custom tmpDirName: the unified temp dir becomes legal and the old name is denied', () => {
   const cfg = normalizeConfig({ tmpDirName: 'scratchpad' }, PLUGIN_DIR)
   assert.equal(check('write', { file_path: 'scratchpad/20261103-x/a.txt' }, ROOT, cfg), undefined)
   assert.match(check('write', { file_path: 'tmp/a.txt' }, ROOT, cfg), /tmp/)
   assert.match(check('write', { file_path: '_tmp_probe/a.txt' }, ROOT, cfg), /_tmp_probe/)
 })
-
 test('allowRootNames adds extra legal root-level names', () => {
   const cfg = normalizeConfig({ allowRootNames: ['.cache', 'work'] }, PLUGIN_DIR)
   assert.equal(check('write', { file_path: 'work/a.txt' }, ROOT, cfg), undefined)
@@ -187,11 +212,28 @@ test('allowRootNames adds extra legal root-level names', () => {
   assert.match(check('write', { file_path: '_tmp_probe/a.txt' }, ROOT, cfg), /_tmp_probe/)
 })
 
+test('extension and root-name config normalization removes silent no-ops', () => {
+  const extensions = normalizeConfig({ denyFileExtensions: ['log', '.TMP', ''] }, PLUGIN_DIR)
+  assert.ok(extensions.warnings.some(warning => warning.includes('missing a leading dot')))
+  assert.match(check('write', { file_path: 'build.log' }, ROOT, extensions), /build\.log/)
+  assert.match(check('write', { file_path: 'build.tmp' }, ROOT, extensions), /build\.tmp/)
+
+  const roots = normalizeConfig({ allowRootNames: ['work', 'tmp2/sub', 'a\\b'] }, PLUGIN_DIR)
+  assert.equal(check('write', { file_path: 'work/a.txt' }, ROOT, roots), undefined)
+  assert.ok(roots.warnings.some(warning => warning.includes('allowRootNames')))
+  assert.match(check('write', { file_path: 'tmp2/a.txt' }, ROOT, roots), /tmp2/)
+})
+
+test('invalid quarantineDirName warns and falls back to the default', () => {
+  const cfg = normalizeConfig({ quarantineDirName: 'nested/path' }, PLUGIN_DIR)
+  assert.equal(cfg.quarantineDirName, '_quarantine')
+  assert.ok(cfg.warnings.some(warning => warning.includes('quarantineDirName')))
+})
+
 test('reasonTemplate is customizable with {name} and {tmpDir}', () => {
   const cfg = normalizeConfig({ tmpDirName: 'tmp', reasonTemplate: 'use {tmpDir}/ for {name}!' }, PLUGIN_DIR)
   assert.equal(check('write', { file_path: '_tmp_probe/a.txt' }, ROOT, cfg), 'use tmp/ for _tmp_probe!')
 })
-
 test('denial reason strips control characters from the entry name', () => {
   const cfg = normalizeConfig({}, PLUGIN_DIR)
   const reason = cfg.renderReason('a\r\nb\u001b[31m')

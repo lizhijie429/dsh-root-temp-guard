@@ -427,10 +427,20 @@ test('validation rejects values the host would silently normalize away', () => {
     denyNamePatterns: '^(ok)$\n(unclosed',
     workspaceRoot: 'relative/root',
     extraWriteTools: 'my tool',
+    denyFileExtensions: 'log',
+    allowRootNames: 'nested/name',
   }
   const result = validateDraft(invalid, t)
   assert.equal(result.ok, false)
-  for (const key of ['tmpDirName', 'quarantineDirName', 'denyNamePatterns', 'workspaceRoot', 'extraWriteTools']) {
+  for (const key of [
+    'tmpDirName',
+    'quarantineDirName',
+    'denyNamePatterns',
+    'workspaceRoot',
+    'extraWriteTools',
+    'denyFileExtensions',
+    'allowRootNames',
+  ]) {
     assert.equal(typeof result.errors[key], 'string', `${key} must report an error`)
   }
   // A Windows drive path and a POSIX path are both acceptable roots.

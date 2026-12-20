@@ -119,15 +119,15 @@ The `config:` block is entirely optional:
 | `tmpDirName` | `tmp` | Unified temp directory name; must be a single path segment, invalid values fall back to `tmp` |
 | `ensureTmpDir` | `true` | Create the unified temp dir when missing (turn start, denial, mounted pinned root) |
 | `ensureGitignore` | `true` | Ensure the workspace-root `.gitignore` ignores `/<tmpDir>/`; equivalent rules are not duplicated, and non-Git directories are written too (a later `git init` is already covered) |
-| `allowRootNames` | `[]` | Extra allowed root-level names (appended on top of the defaults) |
+| `allowRootNames` | `[]` | Extra allowed root-level names (appended on top of the defaults); entries must be single path segments |
 | `denyNamePatterns` | `['^(?:\.*_?tmp\|\.*temp\|\.*scratch\|\.*test[-_]?out)(?=$|[._-]\|\d)']` | Array of root-level temp-name regexes; **replaces the defaults**; `[]` keeps the defaults; a non-array value warns and falls back |
-| `denyFileExtensions` | `['.log','.tmp','.bak','.orig','.rej']` | Root-level temp-file extensions; `[]` disables the extension rule |
+| `denyFileExtensions` | `['.log','.tmp','.bak','.orig','.rej']` | Root-level temp-file extensions; `[]` disables the extension rule. Missing leading dots are normalized with a warning in profile patches and rejected by the settings form |
 | `extraWriteTools` | `[]` | Extra "file-path" tool names (added to `write`/`edit`/`str_replace_editor`) |
 | `extraShellTools` | `[]` | Extra "shell" tool names (added to `pwsh`/`bash`/`terminal_send`) |
 | `quarantine` | `strict` | `strict` = sweep new root-level temp entries at turn end; `off` = disable the sweep |
-| `quarantineDirName` | `_quarantine` | Sweep target directory (under `tmpDirName`); entries are moved, not deleted |
+| `quarantineDirName` | `_quarantine` | Sweep target directory (under `tmpDirName`); invalid values warn and fall back to `_quarantine` |
 | `reasonTemplate` | see above | Denial text; supports `{name}` and `{tmpDir}` |
-| `workspaceRoot` | empty | **When non-empty it wins over session resolution** (fixed root / multi-workspace deployments); absolute path recommended |
+| `workspaceRoot` | empty | **When non-empty it wins over session resolution** (fixed root / multi-workspace deployments). It must exist and be an accessible directory; otherwise writes fail closed until it is repaired |
 | `logFile` | `<state dir>/root-temp-guard.log` | Install/deny/config-warning log (default `~/.dsh/root-temp-guard/root-temp-guard.log`; `$DSH_HOME` moves the root); relative paths resolve against the state dir; **changes apply immediately** (each write resolves the current `logFile`), and the first write per path rotates a file over 5 MB to `.1` |
 
 Example — use `scratchpad` as the temp directory and observe in `warn` mode first:
@@ -295,6 +295,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.15.5` | Pinned `workspaceRoot` now fails closed when missing/unreadable/non-directory; shell checks are scoped to mutating command segments and ignore comparison/content operands; missing leading dots in `denyFileExtensions` are normalized with warnings; `allowRootNames` rejects multi-segment values; invalid `quarantineDirName` now warns |
 | `0.15.4` | Replaced native selects with the shared DSH Menu primitive so the open dropdown matches General Settings' rounded surface, selected check, hover and keyboard navigation; the trigger keeps its filled style and right-edge alignment |
 | `0.15.3` | Settings dropdowns now use DSH General Settings' filled-selector background, hover and radius tokens, shrink to their content and align flush with text inputs and checkboxes on the right; labels remain left-aligned |
 | `0.15.2` | Settings navigation now uses a 16×16 DSH-style monochrome outline folder SVG (`currentColor`, 1.3px stroke, no gradients or custom opacity); the full-colour plugin-row and market-card icon is unchanged |
@@ -316,7 +317,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 ## Known limitations
 
 - **Not a security boundary**: shell checks are heuristic text matching; `node -e "fs.mkdirSync(...)"`, shell variables/functions/aliases, PowerShell pipeline composition and scripts that create directories indirectly can bypass it. The creation verbs listed above (including `xcopy`/`robocopy`) match literal command text only, so a variable or an indirect call defeats them.
-- **Shell checks only track simple `cd`/`Set-Location`**: `pushd` stacks and variable expansion (`$DIR`, `%TEMP%`, `~`) cannot be evaluated statically; an unknown `cd` target falls back to the workspace-root base (deny-biased, may cause false positives), while an ordinary argument containing a shell expansion (`$VAR`, `%VAR%`, backticks, `$(...)`, `${...}`) is skipped as unknowable instead of being guessed as a literal path; `cd` inside pipeline subcommands is not tracked.
+- **Shell checks are heuristic and segment-scoped**: only operands in a command segment that contains a creation verb/redirection are inspected, comparison flags such as `-match`/`-like` and content flags are ignored, and a literal in a later `Write-Output`/`Get-ChildItem` command is not treated as a path. The checker still only tracks simple `cd`/`Set-Location`: `pushd` stacks and variable expansion (`$DIR`, `%TEMP%`, `~`) cannot be evaluated statically; an unknown `cd` target falls back to the workspace-root base (deny-biased, may cause false positives), while an ordinary argument containing a shell expansion (`$VAR`, `%VAR%`, backticks, `$(...)`, `${...}`) is skipped as unknowable instead of being guessed as a literal path; `cd` inside pipeline subcommands is not tracked.
 - **Symlinks / junctions**: file-tool writes go through the fs-intent layer and are judged by realpath identity, so a root temp entry hidden behind `tmp/link` is denied; **shell text** is still matched literally and cannot see junctions. Plain UNC paths (`\\server\share`) are treated as outside the workspace and left alone.
 - **The fs-intent layer only covers write/edit intents**: `fs/write-intent` and `fs/edit-intent` cover `write`/`edit`/`str_replace_editor`/`apply_patch`; the 0.2.2 `fs/delete-intent` and `fs/observed` events are not observed here (deletion is not creation, observation is not mutation). Other plugins calling the `ctx.fs` service directly (no intent event) are not covered.
 - **Only known tools/pipelines are covered**: built-ins `write`/`edit`/`str_replace_editor`/`apply_patch`/`pwsh`/`bash`/`terminal_send` are covered by default; new path-shaped tools can be added via `extraWriteTools` and new shell tools via `extraShellTools`; patch-shaped third-party tools need parser support in code.
