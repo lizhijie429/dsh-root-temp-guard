@@ -67,6 +67,8 @@ dsh plugin --profile web add dsh-root-temp-guard
 
 配置可写在 profile patch 的 `- id: root-temp-guard` 下，也可在设置页修改。
 
+设置页采用标签居左、控件居右的布局；下拉框与输入框使用通用设置同款的填充背景、圆角和右侧对齐边界。
+
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `enabled` | `true` | 总开关 |
