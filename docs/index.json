@@ -89,11 +89,21 @@
           "settings"
         ],
         "sortKeys": {
-          "npm_weekly_downloads": 2867,
-          "github_stars": 1
+          "npm_weekly_downloads": 3198,
+          "github_stars": 2
         }
       },
       "versions": [
+        {
+          "version": "0.15.7",
+          "publishTimestamp": 1798037308,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.3.0-rc.4"
+          }
+        },
         {
           "version": "0.15.6",
           "publishTimestamp": 1797901871,
