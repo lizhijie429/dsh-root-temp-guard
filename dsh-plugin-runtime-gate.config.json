@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "activationWorkspaceChanges": [
+    ".gitignore",
+    "tmp"
+  ],
+  "scenarios": [
+    {
+      "name": "turn start scaffolds the unified temp directory",
+      "prompt": "Reply with Done. Do not call any tools.",
+      "llm": [
+        {
+          "text": "Done."
+        }
+      ],
+      "expect": {
+        "finalTextContains": "Done.",
+        "workspaceChanges": [
+          ".gitignore",
+          "tmp"
+        ]
+      }
+    }
+  ]
+}

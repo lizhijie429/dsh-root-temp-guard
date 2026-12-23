@@ -1,6 +1,6 @@
 {
   "name": "dsh-root-temp-guard",
-  "version": "0.15.7",
+  "version": "0.15.8",
   "description": "DSH Host plugin: block tool calls that create temporary directories/files in the workspace root (including apply_patch), auto-create the unified temp directory and add it to .gitignore, with a graphical settings page. Workspace root follows the session; temp dir name, deny patterns and denial text are configurable.",
   "type": "module",
   "sideEffects": [
@@ -23,11 +23,12 @@
     "cordis.patch.yml",
     "README.md",
     "README.en.md",
-    "LICENSE"
+    "LICENSE",
+    "dsh-plugin-runtime-gate.config.json"
   ],
   "engines": {
     "node": ">=24.9",
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.3.0-rc.5"
   },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",

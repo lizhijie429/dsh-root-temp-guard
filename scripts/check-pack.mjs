@@ -42,6 +42,7 @@ const REQUIRED = [
   'README.md',
   'README.en.md',
   'LICENSE',
+  'dsh-plugin-runtime-gate.config.json',
 ]
 
 /** Directory prefixes that must never be published. */

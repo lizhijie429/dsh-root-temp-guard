@@ -137,12 +137,12 @@ test('release gate: prepublishOnly runs the tests and the pack check', () => {
   assert.equal(pkg.files.includes('scripts/check-pack.mjs'), false)
 
   // npm only understands node/npm engines; the DSH range stays authoritative for DSH.
-  // 0.15.0 targets the running DSH 0.3.0-rc.4 line: the Host APIs it relies on
+  // 0.15.8 targets the verified DSH 0.3.0-rc.5 line: the Host APIs it relies on
   // (settings.section, fs/*-intent, session/disposed, loader/volatile-update)
   // are the 0.3 ones, and the Node floor is the one the plugin is tested on.
   assert.equal(pkg.engines?.node, '>=24.9')
-  // Accepts 0.3.0-rc.4 and every later 0.3.x release/prerelease, refuses 0.4.0.
-  assert.equal(pkg.engines?.dsh, '^0.3.0-rc.4')
+  // Accepts 0.3.0-rc.5 and every later 0.3.x release/prerelease, refuses 0.4.0.
+  assert.equal(pkg.engines?.dsh, '^0.3.0-rc.5')
   // The browser half registers itself into `__ModuleLoader__`, so it is not side-effect free.
   assert.equal(Array.isArray(pkg.sideEffects) && pkg.sideEffects.includes('./lib/client.js'), true)
 })

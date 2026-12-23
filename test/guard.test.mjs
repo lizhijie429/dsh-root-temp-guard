@@ -103,6 +103,31 @@ test('B2: a widened boundary allows targets below the session subdirectory', () 
   )
 })
 
+test('B2: fs-intent trusts the realpath targetKey over a lexical displayPath', () => {
+  const cwd = inRepo('tmp-wt')
+  const widened = { root: ROOT, cwd, canonicalRoot: ROOT, widened: true, platform: process.platform }
+  // A symlink/junction inside the widened session subdirectory whose realpath
+  // escapes to a root-level temp entry must be denied: displayPath is lexical
+  // evidence only and cannot override the resolved targetKey.
+  const escaped = { displayPath: path.join(cwd, 'escape.log'), targetKey: inRepo('_tmp_x', 'a.txt') }
+  assert.match(evaluateTarget(escaped, config, widened), /_tmp_x/)
+  // A realpath that stays inside the widened subdirectory is still legal.
+  const inside = { displayPath: path.join(cwd, 'src', 'a.ts'), targetKey: path.join(cwd, 'src', 'a.ts') }
+  assert.equal(evaluateTarget(inside, config, widened), undefined)
+  // A displayPath without a targetKey is resolved against the session cwd.
+  assert.equal(evaluateTarget({ displayPath: 'src/a.ts' }, config, widened), undefined)
+})
+
+test('I6: redirections without surrounding spaces are still creation targets', () => {
+  assert.match(check('bash', { command: 'echo hi>build.log' }), /build\.log/)
+  assert.match(check('bash', { command: 'printf x>_tmp_redir.txt' }), /_tmp_redir\.txt/)
+  assert.match(check('pwsh', { command: 'Write-Output hi 2>_tmp_err.log' }), /_tmp_err\.log/)
+  assert.match(check('pwsh', { command: 'Write-Output hi >_tmp_space.log' }), /_tmp_space\.log/)
+  // Windows PowerShell treats hi>file as a literal argument, not redirection.
+  assert.equal(check('pwsh', { command: 'Write-Output hi>_tmp_literal.log' }), undefined)
+  assert.equal(check('pwsh', { command: 'Set-Content -Path docs/a.md -Value "a>b"' }), undefined)
+  assert.equal(check('pwsh', { command: 'Write-Output ">_tmp_literal.txt"' }), undefined)
+})
 test('B2: fs-intent honors the widened boundary, even for a relative displayPath', () => {
   const cwd = inRepo('tmp-wt')
   const widened = { root: ROOT, cwd, canonicalRoot: ROOT, widened: true, platform: process.platform }

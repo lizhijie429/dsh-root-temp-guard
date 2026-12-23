@@ -99,7 +99,8 @@ dsh plugin --profile web add dsh-root-temp-guard
 
 ## 兼容性与开发
 
-- DSH `^0.3.0-rc.4`（接受 0.3.x，拒绝 0.4.0），Node.js `>=24.9`。
+- DSH `^0.3.0-rc.5`（接受 0.3.x，拒绝 0.4.0），Node.js `>=24.9`；已在 DSH 0.3.0-rc.5 实测，真实运行时门禁 19 项全部通过（含 L4 场景与 L5 卸载）。
+- 0.15.8 修复：widened 子目录下面向已解析目标的 `fs/write-intent` / `fs/edit-intent` 检查以 realpath `targetKey` 为准，不再被允许子目录内的 `displayPath` 短路；POSIX/cmd 无空格重定向（如 `echo hi>build.log`）按创建目标解析，Windows PowerShell 的 `hi>file` 仍按字面参数处理。
 - 零运行时依赖；Schemastery / cosmokit 以 MIT 副本内嵌。
 - 测试：`npm test`。完整检查：`npm run verify`。
 
