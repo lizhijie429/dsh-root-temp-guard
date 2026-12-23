@@ -279,7 +279,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 ## Plugin market and community listings
 
 - **Project page (GitHub Pages)**: <https://lizhijie429.github.io/dsh-root-temp-guard/> — the four layers, the graphical settings page, and both installation modes on one page
-- **DSH plugin-market index (format 1)**: <https://lizhijie429.github.io/dsh-root-temp-guard/index.json>; the unified index for all three plugins: <https://lizhijie429.github.io/dsh-plugins/index.json>
+- **DSH plugin-market index (format 1)**: <https://lizhijie429.github.io/dsh-root-temp-guard/index.json>; the unified index for all four plugins: <https://lizhijie429.github.io/dsh-plugins/index.json>
   - Subscribe in DSH: **Plugins → Experimental plugins → enable "Custom plugin market" → "Discover" → "Add index source"**, then paste the URL
   - The index installs from **npm**: it lists every published, non-deprecated version that declares `dsh.bundle`, with that version's real publish time and `engines.dsh`; it also declares the `dev` category, the workspace / hygiene / settings labels and the `github_stars` + `npm_weekly_downloads` sort keys (a metric that cannot be read is omitted, as the format defines)
   - Regenerate: **`npm publish` first, then** `npm run market:index` — the script refuses to advertise a version the registry does not serve, and copies the icon into `docs/icons/`; committing `docs/` refreshes Pages automatically
@@ -295,6 +295,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.15.7` | Landing page now includes a DSH plugin family section linking the other three plugins while marking this page as current; package behavior is unchanged |
 | `0.15.6` | Settings section cards now use DSH General Settings' 0.5px settings-card stroke and fill, 20px radius and 16px padding, with 0.5px solid row separators; tests assert the card tokens and spacing |
 | `0.15.5` | Pinned `workspaceRoot` now fails closed when missing/unreadable/non-directory; shell checks are scoped to mutating command segments and ignore comparison/content operands; missing leading dots in `denyFileExtensions` are normalized with warnings; `allowRootNames` rejects multi-segment values; invalid `quarantineDirName` now warns |
 | `0.15.4` | Replaced native selects with the shared DSH Menu primitive so the open dropdown matches General Settings' rounded surface, selected check, hover and keyboard navigation; the trigger keeps its filled style and right-edge alignment |

@@ -10,6 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/settings-page.png">
 <link rel="canonical" href="https://lizhijie429.github.io/dsh-root-temp-guard/">
+<link rel="icon" type="image/svg+xml" href="icons/root-temp-guard.svg">
 <style>
   :root {
     color-scheme: light dark;
@@ -111,6 +112,14 @@
   .linklist a { display: flex; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 14px; }
   .linklist a span { color: var(--muted); font-size: 12px; }
   .linklist a:hover { border-color: var(--accent); text-decoration: none; }
+  .family-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .family-card { display: flex; flex-direction: column; gap: 7px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; color: var(--text); }
+  .family-card:hover { border-color: var(--accent); text-decoration: none; }
+  .family-card.current { border-style: dashed; background: var(--bg-soft); }
+  .family-kicker { font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
+  .family-card strong { font-size: 16px; }
+  .family-card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .family-card .go { margin-top: auto; padding-top: 7px; color: var(--accent); font-size: 13px; font-weight: 600; }
   footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; padding: 24px 0 40px; }
   .lang-en .zh, .lang-zh .en { display: none; }
   @media (max-width: 860px) {
@@ -132,6 +141,7 @@
       <a href="#settings"><span class="zh">设置页</span><span class="en">Settings</span></a>
       <a href="#install"><span class="zh">安装</span><span class="en">Install</span></a>
       <a href="#community"><span class="zh">社区</span><span class="en">Community</span></a>
+      <a href="#family"><span class="zh">插件家族</span><span class="en">Plugin family</span></a>
       <a href="https://github.com/lizhijie429/dsh-root-temp-guard">GitHub ↗</a>
       <button class="lang" id="lang" type="button">EN</button>
     </nav>
@@ -233,6 +243,37 @@ tools/pre-execute <span class="dim">→</span> ctx.tools.guard() <span class="di
       <a href="https://dshpluginhub.ai/zh/plugins/dsh-root-temp-guard"><span class="zh">DSH Plugin Hub</span><span class="en">DSH Plugin Hub</span><span>↗</span></a>
       <a href="https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard"><span class="zh">DSH Hub</span><span class="en">DSH Hub</span><span>↗</span></a>
       <a href="https://deepseekplugin.org/plugins/submitted?slug=lizhijie429-2f-dsh-2d-root-2d-temp-2d-guard"><span class="zh">deepseekplugin.org 收录</span><span class="en">deepseekplugin.org listing</span><span>↗</span></a>
+    </div>
+  </section>
+
+<section class="wrap" id="family">
+    <h2><span class="zh">DSH 插件家族</span><span class="en">DSH plugin family</span></h2>
+    <p class="lead"><span class="zh">同一作者发布的四个 DSH 插件，各自独立安装，可按需组合使用。</span><span class="en">Four DSH plugins by the same author — install independently or combine them as needed.</span></p>
+    <div class="family-grid">
+      <a class="family-card" href="https://lizhijie429.github.io/dsh-task-notifier/" rel="noopener">
+        <span class="family-kicker">NOTIFY</span>
+        <strong><span class="zh">DSH 任务通知</span><span class="en">DSH Task Notifier</span></strong>
+        <p><span class="zh">任务状态、审批与提问提醒，失败请求自动继续。</span><span class="en">Task outcomes, approval/question reminders and auto-continue after failures.</span></p>
+        <span class="go"><span class="zh">打开主页 ↗</span><span class="en">Open page ↗</span></span>
+      </a>
+      <div class="family-card current" aria-current="page">
+        <span class="family-kicker">WORKSPACE</span>
+        <strong><span class="zh">DSH 临时文件</span><span class="en">DSH Temp File</span></strong>
+        <p><span class="zh">拦截根目录临时产物，自动准备 tmp/ 并在回合结束清扫。</span><span class="en">Blocks root temp artifacts, prepares tmp/ and sweeps at turn end.</span></p>
+        <span class="go"><span class="zh">当前页面</span><span class="en">Current page</span></span>
+      </div>
+      <a class="family-card" href="https://lizhijie429.github.io/dsh-push-privacy-guard/" rel="noopener">
+        <span class="family-kicker">PRIVACY</span>
+        <strong><span class="zh">提交推送隐私检查</span><span class="en">Push Privacy Guard</span></strong>
+        <p><span class="zh">commit / push 前扫描敏感信息，命中时走审批与三级白名单。</span><span class="en">Scans commit/push for secrets and private data, with approval and three-level whitelists.</span></p>
+        <span class="go"><span class="zh">打开主页 ↗</span><span class="en">Open page ↗</span></span>
+      </a>
+      <a class="family-card" href="https://lizhijie429.github.io/dsh-plugin-runtime-gate/" rel="noopener">
+        <span class="family-kicker">VERIFY</span>
+        <strong><span class="zh">运行时门禁</span><span class="en">Runtime Gate</span></strong>
+        <p><span class="zh">在隔离 DSH 中真实安装并运行插件，输出收据与兼容性矩阵。</span><span class="en">Installs and runs plugins in an isolated DSH runtime, emitting receipts and a compatibility matrix.</span></p>
+        <span class="go"><span class="zh">打开主页 ↗</span><span class="en">Open page ↗</span></span>
+      </a>
     </div>
   </section>
 </main>
