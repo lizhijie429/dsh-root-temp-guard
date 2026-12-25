@@ -68,9 +68,15 @@ function makeFormController(value) {
     base: undefined,
     user: undefined,
   }
+  const listeners = new Set()
   return {
+    snapshot,
+    notify: () => { for (const listener of [...listeners]) listener() },
     getSnapshot: () => snapshot,
-    subscribe: () => () => {},
+    subscribe: listener => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     mutate: async () => true,
     set: async () => true,
     unset: async () => true,
@@ -79,6 +85,7 @@ function makeFormController(value) {
 
 const READY_VALUE = {
   enabled: true,
+  showInSettings: true,
   mode: 'deny',
   tmpDirName: 'tmp',
   quarantine: 'strict',
@@ -135,8 +142,12 @@ function mountClient(formController) {
         return callback()
       },
       register(options, component) {
-        registered.push({ options, component })
-        return () => {}
+        const entry = { options, component }
+        registered.push(entry)
+        return () => {
+          const index = registered.indexOf(entry)
+          if (index !== -1) registered.splice(index, 1)
+        }
       },
     },
     effect(effect) {
@@ -148,7 +159,7 @@ function mountClient(formController) {
   return { exports, registered, dictionaries, namespaces, events, react }
 }
 
-test('client bundle registers the settings section and the row page, never plugins.item', () => {
+test('client bundle registers the row page always and the opted-in settings section, never plugins.item', () => {
   const { exports, registered, dictionaries, namespaces } = mountClient(makeFormController(READY_VALUE))
   assert.equal(typeof exports.apply, 'function')
   assert.deepEqual(exports.inject, ['slots', 'locale', 'configForms'])
@@ -157,7 +168,7 @@ test('client bundle registers the settings section and the row page, never plugi
   const section = registered.find(entry => entry.options.name === 'settings.section')
   const row = registered.find(entry => entry.options.name === 'plugins.row.config')
   const icon = registered.find(entry => entry.options.name === 'settings.section.icon')
-  assert.ok(section, 'settings.section is the 0.3 settings entry an absolute-path insert gets')
+  assert.ok(section, 'settings.section is the opted-in 0.3 settings entry')
   assert.ok(row, 'plugins.row.config registration is required for installed bundles')
   assert.ok(icon, 'settings.section.icon gives the navigation entry its artwork')
   // `plugins.item` is reserved for the official settings pages.
@@ -187,6 +198,25 @@ test('client bundle registers the settings section and the row page, never plugi
   assert.equal(dictionaries.length, 1)
   assert.equal(typeof dictionaries[0].dict.zh.field_enabled, 'string')
   assert.equal(typeof dictionaries[0].dict.en.field_enabled, 'string')
+})
+
+test('the DSH Settings entry is hidden by default and follows showInSettings live', () => {
+  const controller = makeFormController({ ...READY_VALUE, showInSettings: false })
+  const { registered } = mountClient(controller)
+  assert.equal(registered.length, 1)
+  assert.equal(registered[0].options.name, 'plugins.row.config')
+  assert.equal(registered.some(entry => entry.options.name === 'settings.section'), false)
+  assert.equal(registered.some(entry => entry.options.name === 'settings.section.icon'), false)
+
+  controller.snapshot.value = { ...READY_VALUE, showInSettings: true }
+  controller.notify()
+  assert.equal(registered.some(entry => entry.options.name === 'settings.section'), true)
+  assert.equal(registered.some(entry => entry.options.name === 'settings.section.icon'), true)
+
+  controller.snapshot.value = { ...READY_VALUE, showInSettings: false }
+  controller.notify()
+  assert.equal(registered.some(entry => entry.options.name === 'settings.section'), false)
+  assert.equal(registered.some(entry => entry.options.name === 'plugins.row.config'), true)
 })
 
 test('B5: a host without configForms.whileServed mounts without throwing or registering', () => {
@@ -351,7 +381,7 @@ test('settings section reads the shared configForms controller itself', () => {
 test('every field is grouped into exactly one section', () => {
   const { exports } = loadClientModule()
   const { fields, sections } = exports.__settings
-  assert.ok(Array.isArray(fields) && fields.length === 15)
+  assert.ok(Array.isArray(fields) && fields.length === 16)
   const grouped = sections.flatMap(section => section.fields)
   assert.equal(grouped.length, fields.length)
   assert.equal(new Set(grouped).size, grouped.length)

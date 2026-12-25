@@ -428,3 +428,13 @@ test('apply_patch: leading whitespace on Add/Update headers is matched like DSH'
   // treat an indented Move-to as a real destination.
   assert.deepEqual(applyPatchPaths('*** Update File: docs/a.md\n  *** Move to: _tmp_x/a\n*** End Patch'), ['docs/a.md'])
 })
+
+test('I6b: output redirection checks the redirect target, not words in the printed content', () => {
+  assert.equal(check('bash', { command: 'echo "temp" > notes.txt' }), undefined)
+  assert.equal(check('bash', { command: 'echo see temp folder > notes.txt' }), undefined)
+  assert.equal(check('bash', { command: 'echo "temp" > tmp/notes.txt' }), undefined)
+  assert.equal(check('pwsh', { command: 'Write-Output "temp" 3> notes.txt' }), undefined)
+  assert.match(check('bash', { command: 'echo "notes" > temp.txt' }), /temp\.txt/)
+  assert.match(check('bash', { command: 'echo "notes" > temp' }), /temp/)
+  assert.equal(check('bash', { command: 'echo "temp" > docs/notes.txt' }), undefined)
+})

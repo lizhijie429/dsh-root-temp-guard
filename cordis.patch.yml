@@ -16,6 +16,9 @@
     - id: root-temp-guard
       name: 'dsh-root-temp-guard'
       config:
+        # Expose this plugin in the DSH Settings dialog navigation. Off by
+        # default; the plugin page is still reachable from the Plugins page row.
+        showInSettings: false
         # Unified temp directory at the workspace root (also the allowed name).
         tmpDirName: tmp
         # Create the unified temp dir at the workspace root when it is missing.

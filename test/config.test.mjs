@@ -16,6 +16,8 @@ test('Config schema validates with defaults and exposes volatile meta for settin
   assert.equal(result.issues, undefined)
   const value = currentConfigValue(result.value)
   assert.equal(value.enabled, DEFAULTS.enabled)
+  assert.equal(value.showInSettings, DEFAULTS.showInSettings)
+  assert.equal(value.showInSettings, false)
   assert.equal(value.mode, DEFAULTS.mode)
   assert.equal(value.tmpDirName, DEFAULTS.tmpDirName)
   assert.equal(value.ensureTmpDir, DEFAULTS.ensureTmpDir)

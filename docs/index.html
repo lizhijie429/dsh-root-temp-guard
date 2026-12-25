@@ -1,309 +1,576 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-lang="zh">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DSH Temp File — 临时文件</title>
-<meta name="description" content="DSH Host plugin that blocks temporary files/directories in the workspace root, creates the unified temp directory and adds it to .gitignore, sweeps new root entries into tmp/_quarantine at turn end, and ships a graphical settings page.">
-<meta property="og:title" content="DSH Temp File">
-<meta property="og:description" content="Four enforcement layers, automatic temp-directory setup, turn-end quarantine and a graphical settings page for DeepSeek Harness.">
-<meta property="og:type" content="website">
-<meta property="og:image" content="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/settings-page.png">
+<title>根目录临时文件守卫 / Root Temp Guard — 保持工作区根目录干净</title>
+<meta name="description" content="DSH Host 插件：在工具执行层拦截工作区根目录临时文件，自动准备统一 tmp/ 与 .gitignore，并在回合结束可恢复清扫。">
 <link rel="canonical" href="https://lizhijie429.github.io/dsh-root-temp-guard/">
+<meta name="theme-color" content="#3e58d6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1120" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="根目录临时文件守卫 / Root Temp Guard">
+<meta property="og:description" content="在工具执行层拦截根目录临时文件，自动准备统一 tmp/ 与 .gitignore，并在回合结束移入可恢复隔离区。">
+<meta property="og:url" content="https://lizhijie429.github.io/dsh-root-temp-guard/">
+<meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="icons/root-temp-guard.svg">
 <style>
-  :root {
-    color-scheme: light dark;
-    --bg: #ffffff;
-    --bg-soft: #f6f8fa;
-    --card: #ffffff;
-    --text: #1f2328;
-    --muted: #5b6573;
-    --line: #d8dee4;
-    --accent: #2f6fed;
-    --accent-soft: #e8f0fe;
-    --code-bg: #0f172a;
-    --code-text: #e2e8f0;
-    --ok: #1a7f37;
-    --warn: #9a6700;
-    --radius: 14px;
-    --max: 1080px;
+/* DSH Plugins — unified GitHub Pages design system */
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+html[data-lang="zh"] .en{display:none!important}
+html[data-lang="en"] .zh{display:none!important}
+html[data-lang="zh"] .when-en,html[data-lang="en"] .when-zh{display:none!important}
+:root{
+  color-scheme:light dark;
+  --bg:#f6f8fc;
+  --surface:#ffffff;
+  --surface-2:#fafbfe;
+  --surface-3:#eef2f8;
+  --ink:#0e1729;
+  --ink-2:#334155;
+  --muted:#5d6b80;
+  --line:#e2e8f2;
+  --line-strong:#c9d3e2;
+  --primary:#3e58d6;
+  --primary-2:#4a65e8;
+  --primary-soft:#eef2ff;
+  --primary-border:#cfd9ff;
+  --teal:#0d7f88;
+  --teal-soft:#e7f7f8;
+  --ok:#0f7a5a;
+  --ok-soft:#e8f7f1;
+  --warn:#9a5b13;
+  --warn-soft:#fdf5e7;
+  --danger:#b23a48;
+  --danger-soft:#fdf0f2;
+  --btn-a:#4a65e8;
+  --btn-b:#344cc4;
+  --code-bg:#0b1326;
+  --code-ink:#dde7ff;
+  --code-muted:#8ea2c4;
+  --code-line:#1e2c49;
+  --topbar:rgba(255,255,255,.86);
+  --grid:rgba(62,88,214,.055);
+  --product-bg:linear-gradient(145deg,#f0f5ff,#e9edff);
+  --toast-line:#ced9ff;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.04);
+  --shadow:0 16px 36px -24px rgba(15,23,42,.24),0 1px 2px rgba(15,23,42,.04);
+  --shadow-lg:0 28px 64px -30px rgba(20,32,64,.36),0 2px 8px rgba(15,23,42,.04);
+  --radius:16px;
+  --max:1120px;
+  --font:"Inter","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Code","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0a1120;
+    --surface:#101a2e;
+    --surface-2:#0d1628;
+    --surface-3:#18243c;
+    --ink:#f1f5fb;
+    --ink-2:#cbd5e5;
+    --muted:#95a6bf;
+    --line:#22314b;
+    --line-strong:#334663;
+    --primary:#91a5ff;
+    --primary-2:#a5b6ff;
+    --primary-soft:rgba(126,150,255,.14);
+    --primary-border:rgba(126,150,255,.3);
+    --teal:#55d2da;
+    --teal-soft:rgba(85,210,218,.11);
+    --ok:#61d5ad;
+    --ok-soft:rgba(97,213,173,.11);
+    --warn:#f0bd6f;
+    --warn-soft:rgba(240,189,111,.12);
+    --danger:#ff8d9b;
+    --danger-soft:rgba(255,141,155,.12);
+    --btn-a:#4a63df;
+    --btn-b:#3349b8;
+    --code-bg:#070d1a;
+    --code-ink:#dfe8ff;
+    --code-muted:#879ab9;
+    --code-line:#1a2842;
+    --topbar:rgba(10,17,32,.86);
+    --grid:rgba(140,160,255,.055);
+    --product-bg:linear-gradient(145deg,#172442,#1b2547);
+    --toast-line:rgba(126,150,255,.32);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.25);
+    --shadow:0 18px 40px -26px rgba(0,0,0,.75),0 1px 2px rgba(0,0,0,.25);
+    --shadow-lg:0 30px 70px -32px rgba(0,0,0,.85),0 2px 8px rgba(0,0,0,.3);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0d1117;
-      --bg-soft: #151b23;
-      --card: #151b23;
-      --text: #e6edf3;
-      --muted: #9aa7b4;
-      --line: #30363d;
-      --accent: #6ea8fe;
-      --accent-soft: #182842;
-      --code-bg: #010409;
-      --code-text: #d8e2ee;
-      --ok: #3fb950;
-      --warn: #d29922;
-    }
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  code, pre {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-    font-size: 0.92em;
-  }
-  .wrap { width: min(var(--max), calc(100% - 40px)); margin: 0 auto; }
-  header.site {
-    position: sticky; top: 0; z-index: 20;
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--line);
-  }
-  .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); }
-  .brand img { width: 30px; height: 30px; border-radius: 8px; }
-  .nav-links { display: flex; align-items: center; gap: 18px; font-size: 14px; flex-wrap: wrap; }
-  .nav-links a { color: var(--muted); }
-  .nav-links a:hover { color: var(--accent); text-decoration: none; }
-  .lang { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
-  .hero { padding: 64px 0 36px; }
-  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 5px 12px; font-weight: 700; }
-  h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.1; margin: 18px 0 12px; letter-spacing: -.02em; }
-  .sub { color: var(--muted); font-size: clamp(16px, 2vw, 19px); max-width: 760px; margin: 0 0 24px; }
-  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0 10px; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 600; font-size: 14px; }
-  .btn:hover { text-decoration: none; border-color: var(--accent); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn.primary:hover { filter: brightness(1.05); }
-  .quick { margin-top: 18px; background: var(--code-bg); color: var(--code-text); border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; gap: 14px; align-items: center; font-size: 13px; overflow-x: auto; }
-  .quick code { white-space: nowrap; }
-  .grid { display: grid; gap: 16px; }
-  .two { grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); }
-  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-  .card h3 { margin: 0 0 6px; font-size: 16px; }
-  .card p { margin: 0; color: var(--muted); font-size: 14px; }
-  .card .ico { width: 30px; height: 30px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 15px; margin-bottom: 12px; }
-  section { padding: 32px 0; }
-  h2 { font-size: clamp(24px, 3vw, 32px); margin: 0 0 8px; letter-spacing: -.01em; }
-  .lead { color: var(--muted); margin: 0 0 22px; max-width: 760px; }
-  .shots { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 18px; align-items: start; }
-  .shot { background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
-  .shot img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
-  .shot figcaption { color: var(--muted); font-size: 12px; margin-top: 8px; text-align: center; }
-  .flow { background: var(--code-bg); color: var(--code-text); border-radius: var(--radius); padding: 18px; overflow-x: auto; font-size: 13px; line-height: 1.7; }
-  .flow .dim { color: #94a3b8; }
-  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  .pill.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
-  .pill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
-  .note { border-left: 3px solid var(--warn); background: var(--bg-soft); border-radius: 0 10px 10px 0; padding: 12px 16px; color: var(--muted); font-size: 14px; }
-  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .steps pre { background: var(--code-bg); color: var(--code-text); border-radius: 10px; padding: 14px; overflow-x: auto; margin: 10px 0 0; }
-  .linklist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .linklist a { display: flex; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 14px; }
-  .linklist a span { color: var(--muted); font-size: 12px; }
-  .linklist a:hover { border-color: var(--accent); text-decoration: none; }
-  .family-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-  .family-card { display: flex; flex-direction: column; gap: 7px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; color: var(--text); }
-  .family-card:hover { border-color: var(--accent); text-decoration: none; }
-  .family-card.current { border-style: dashed; background: var(--bg-soft); }
-  .family-kicker { font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
-  .family-card strong { font-size: 16px; }
-  .family-card p { margin: 0; color: var(--muted); font-size: 14px; }
-  .family-card .go { margin-top: auto; padding-top: 7px; color: var(--accent); font-size: 13px; font-weight: 600; }
-  footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; padding: 24px 0 40px; }
-  .lang-en .zh, .lang-zh .en { display: none; }
-  @media (max-width: 860px) {
-    .two, .three, .shots, .steps, .linklist { grid-template-columns: 1fr; }
-    .nav-links { gap: 12px; }
-    .hero { padding-top: 40px; }
-  }
+}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:hidden}
+h1,h2,h3,p,figure{margin:0}
+a{color:var(--primary);text-decoration:none}
+a:hover{color:var(--primary-2)}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:5px}
+::selection{background:var(--primary-soft);color:var(--ink)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.svg-sprite{position:absolute;width:0;height:0;overflow:hidden}
+.icon{display:inline-block;width:18px;height:18px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.shell{width:min(var(--max),calc(100% - 48px));margin-inline:auto}
+section[id]{scroll-margin-top:78px}
+.skip-link{position:fixed;left:16px;top:-60px;z-index:100;padding:9px 14px;border-radius:9px;background:var(--ink);color:var(--surface);font-size:13px;font-weight:650;transition:top .15s ease}
+.skip-link:focus{top:12px;color:var(--surface)}
+
+/* Top navigation */
+.topbar{position:sticky;top:0;z-index:50;background:var(--topbar);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
+.topbar-inner{height:64px;display:flex;align-items:center;gap:18px}
+.brand{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font-weight:750;font-size:14.5px;letter-spacing:-.01em;white-space:nowrap;flex:none}
+.brand:hover{color:var(--ink)}
+.brand-mark{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(145deg,#5670f0,#3248c4);box-shadow:0 4px 10px -4px rgba(50,72,196,.55);color:#fff;flex:none}
+.brand-mark svg{width:18px;height:18px;display:block}
+.brand-sub{font-weight:500;color:var(--muted);font-size:12.5px;padding-left:10px;border-left:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:2px;margin-left:6px}
+.nav a{padding:7px 10px;border-radius:8px;color:var(--muted);font-size:12.5px;font-weight:550;white-space:nowrap;transition:color .16s ease,background .16s ease}
+.nav a:hover{color:var(--ink);background:var(--surface-3)}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.lang-toggle,.github-link{height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font:600 12px/1 var(--font);cursor:pointer;white-space:nowrap;transition:border-color .16s ease,color .16s ease,background .16s ease}
+.lang-toggle:hover,.github-link:hover{border-color:var(--line-strong);color:var(--ink);background:var(--surface-2)}
+.lang-toggle .icon,.github-link .icon{width:14px;height:14px;color:var(--muted)}
+
+/* Hero */
+.hero{position:relative;overflow:hidden;padding:56px 0 62px;border-bottom:1px solid var(--line)}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,.75),transparent 88%);mask-image:linear-gradient(to bottom,rgba(0,0,0,.75),transparent 88%);pointer-events:none}
+.hero::after{content:"";position:absolute;inset:0;background:radial-gradient(900px 460px at 86% 8%,rgba(74,101,232,.13),transparent 62%),radial-gradient(620px 360px at 4% 38%,rgba(13,127,136,.08),transparent 68%);pointer-events:none}
+.hero-inner{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);gap:52px;align-items:center}
+.product-lockup{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.product-icon{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;background:var(--product-bg);border:1px solid var(--line);box-shadow:var(--shadow-sm);flex:none}
+.product-icon svg{width:32px;height:32px;display:block}
+.product-name{font-size:14.5px;font-weight:700;line-height:1.3;letter-spacing:-.01em}
+.product-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:2px;font-size:11.5px;color:var(--muted);line-height:1.4}
+.product-meta .category{font:650 10px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--primary)}
+.product-meta code{font:500 11px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.meta-dot{color:var(--line-strong)}
+.hero h1{font-size:clamp(32px,3.7vw,46px);line-height:1.14;letter-spacing:-.025em;font-weight:760;color:var(--ink);max-width:14em;text-wrap:balance}
+html[data-lang="en"] .hero h1{font-size:clamp(30px,3.5vw,44px);letter-spacing:-.035em;line-height:1.1;max-width:16em}
+.hero h1 em{font-style:normal;color:var(--primary)}
+.hero-lead{margin-top:18px;font-size:16px;line-height:1.75;color:var(--ink-2);max-width:58ch;text-wrap:pretty}
+html[data-lang="en"] .hero-lead{line-height:1.65}
+.hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 17px;border-radius:10px;font-size:13.5px;font-weight:650;line-height:1;border:1px solid transparent;transition:transform .16s ease,border-color .16s ease,background .16s ease,filter .16s ease;white-space:nowrap}
+.btn .icon{width:15px;height:15px}
+.btn-primary{background:linear-gradient(135deg,var(--btn-a),var(--btn-b));color:#fff;box-shadow:0 10px 22px -12px rgba(62,88,214,.8),inset 0 1px 0 rgba(255,255,255,.18)}
+.btn-primary:hover{color:#fff;transform:translateY(-1px);filter:brightness(1.05)}
+.btn-secondary{background:var(--surface);border-color:var(--line);color:var(--ink-2);box-shadow:var(--shadow-sm)}
+.btn-secondary:hover{border-color:var(--line-strong);color:var(--ink);background:var(--surface-2)}
+.meta-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:22px}
+.meta-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:550 11px/1 var(--mono);letter-spacing:.01em;white-space:nowrap}
+.meta-chip .dot{width:5px;height:5px;border-radius:50%;background:var(--teal)}
+.hero-stage{min-width:0;justify-self:end;width:100%;max-width:500px}
+
+/* Shared window / preview chrome */
+.window{background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow-lg)}
+.window-bar{display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.dots{display:flex;gap:6px;flex:none}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--line-strong)}
+.window-title{font:600 11px/1 var(--mono);color:var(--muted);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.window-status{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font:700 9.5px/1 var(--mono);letter-spacing:.08em;color:var(--ok);background:var(--ok-soft);padding:4px 6px;border-radius:5px;white-space:nowrap}
+.window-status::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.window-body{padding:16px;background:linear-gradient(180deg,var(--surface-2),var(--surface) 58%)}
+.preview-foot{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.foot-pill{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font:550 10px/1 var(--mono);color:var(--muted);white-space:nowrap}
+.foot-pill .icon{width:12px;height:12px}
+.foot-pill.ok{color:var(--ok);border-color:transparent;background:var(--ok-soft)}
+
+/* Notification preview */
+.notify-stack{display:flex;flex-direction:column;gap:10px}
+.toast{display:flex;gap:11px;align-items:flex-start;padding:12px 13px;border:1px solid var(--line);border-radius:13px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.toast.hero-toast{border-color:var(--toast-line)}
+.toast-icon{width:34px;height:34px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;flex:none}
+.toast-icon.teal{background:var(--teal-soft);color:var(--teal)}
+.toast-icon .icon{width:17px;height:17px}
+.toast-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+.toast-kicker{font:700 9.5px/1.45 var(--mono);letter-spacing:.06em;color:var(--muted)}
+.toast-title{font-size:13px;font-weight:650;line-height:1.4;color:var(--ink)}
+.toast-desc{font-size:11.5px;line-height:1.45;color:var(--muted)}
+.toast-time{font:600 10px/1.4 var(--mono);color:var(--muted);white-space:nowrap}
+.signal-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:10px 11px;border:1px dashed var(--line-strong);border-radius:11px;background:var(--surface-2)}
+.signal-chip{display:inline-flex;align-items:center;gap:5px;font:600 10.5px/1 var(--mono);color:var(--ink-2);white-space:nowrap}
+.signal-chip .icon{width:12px;height:12px}
+.signal-chip .dot{width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.signal-chip.accent{color:var(--primary);background:var(--primary-soft);padding:5px 7px;border-radius:6px}
+.signal-chip.ok{color:var(--ok)}
+.signal-arrow{width:13px!important;height:13px!important;color:var(--muted)}
+
+/* Workspace tree preview */
+.tree{font:550 12px/1.6 var(--mono)}
+.tree-root{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);font-weight:650;color:var(--ink)}
+.tree-root .icon{width:15px;height:15px;color:var(--primary)}
+.tree-kids{margin:6px 0 0 12px;padding-left:12px;border-left:1px solid var(--line);display:grid;gap:4px}
+.tree-row{display:flex;align-items:center;gap:7px;min-height:29px;padding:5px 8px;border-radius:8px}
+.tree-row .icon{width:14px;height:14px;color:var(--muted)}
+.tree-row.blocked{background:var(--danger-soft)}
+.tree-row.blocked .icon{color:var(--danger)}
+.tree-row.allowed{background:var(--ok-soft)}
+.tree-row.allowed .icon{color:var(--ok)}
+.tree-row.swept{color:var(--muted)}
+.tree-name{min-width:0;flex:1;overflow-wrap:anywhere}
+.flag{margin-left:auto;font:700 9px/1 var(--mono);letter-spacing:.05em;padding:4px 6px;border-radius:5px;white-space:nowrap}
+.flag.danger{background:var(--surface);color:var(--danger)}
+.flag.ok{background:var(--surface);color:var(--ok)}
+.flag.neutral{background:var(--surface-3);color:var(--muted);border:1px solid var(--line)}
+.tree-sub{margin:4px 0 0 15px;padding-left:12px;border-left:1px solid var(--line)}
+
+/* Privacy scan preview */
+.scan-command{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);font:550 11.5px/1.4 var(--mono);color:var(--ink-2);overflow-wrap:anywhere}
+.scan-command .prompt{color:var(--primary);font-weight:700}
+.scan-state{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font:700 9px/1 var(--mono);letter-spacing:.06em;color:var(--teal);white-space:nowrap}
+.scan-state::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.findings{display:grid;gap:7px;margin-top:10px}
+.finding{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.finding-head{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.finding-kind{font:700 9px/1.3 var(--mono);letter-spacing:.07em;color:var(--danger);background:var(--danger-soft);padding:3px 5px;border-radius:5px;white-space:nowrap}
+.finding-loc{margin-left:auto;font:500 9.5px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finding code{display:block;font:550 11.5px/1.5 var(--mono);color:var(--ink-2);overflow-wrap:anywhere}
+.approval-card{display:flex;align-items:center;gap:10px;margin-top:11px;padding:9px 10px;border:1px solid var(--primary-border);border-radius:11px;background:var(--primary-soft)}
+.approval-icon{width:30px;height:30px;border-radius:9px;background:var(--surface);color:var(--primary);display:grid;place-items:center;flex:none}
+.approval-icon .icon{width:15px;height:15px}
+.approval-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+.approval-copy strong{font-size:11.5px;line-height:1.4;color:var(--ink)}
+.approval-copy span{font-size:10.5px;line-height:1.4;color:var(--muted)}
+.mini-actions{display:flex;gap:5px;flex:none}
+.mini-btn{display:inline-flex;align-items:center;height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface);font:650 10.5px/1 var(--font);color:var(--ink-2);white-space:nowrap}
+.mini-btn.primary{background:var(--btn-a);border-color:transparent;color:#fff}
+.scope-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:10px}
+.scope-chip{font:650 9px/1 var(--mono);letter-spacing:.05em;padding:4px 6px;border-radius:5px;border:1px solid var(--line);color:var(--muted);background:var(--surface-2)}
+.scope-chip.active{border-color:transparent;color:var(--primary);background:var(--primary-soft)}
+.scope-note{margin-left:auto;font:500 10px/1.4 var(--mono);color:var(--muted)}
+
+/* Runtime verification preview */
+.gate-list{display:grid;gap:1px}
+.gate-row{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:10px;padding:5px 3px;border-bottom:1px dashed var(--line)}
+.gate-row:last-child{border-bottom:0}
+.gate-level{font:700 10px/1 var(--mono);color:var(--primary);background:var(--primary-soft);padding:5px 0;border-radius:5px;text-align:center}
+.gate-name{font-size:11.5px;color:var(--ink-2);min-width:0}
+.gate-result{font:700 9px/1 var(--mono);letter-spacing:.06em;color:var(--ok);background:var(--ok-soft);padding:4px 6px;border-radius:5px;white-space:nowrap}
+.receipt-card{display:flex;align-items:center;gap:10px;margin-top:10px;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
+.receipt-icon{width:30px;height:30px;border-radius:9px;background:var(--teal-soft);color:var(--teal);display:grid;place-items:center;flex:none}
+.receipt-icon .icon{width:15px;height:15px}
+.receipt-copy{min-width:0;flex:1}
+.receipt-copy strong{display:block;font:650 11.5px/1.4 var(--mono);color:var(--ink)}
+.receipt-copy span{display:block;font:500 9.5px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.receipt-status{display:inline-flex;align-items:center;gap:4px;font:700 9px/1 var(--mono);letter-spacing:.06em;color:var(--ok);white-space:nowrap}
+.receipt-status .icon{width:13px;height:13px}
+
+/* Sections */
+.section{padding:52px 0;border-bottom:1px solid var(--line)}
+.section-head{max-width:760px}
+.section-index{display:inline-flex;align-items:center;gap:7px;font:700 10.5px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--primary)}
+.section-index::before{content:"";width:16px;height:1px;background:currentColor;opacity:.7}
+.section-head h2{margin-top:12px;font-size:clamp(24px,2.7vw,30px);line-height:1.22;letter-spacing:-.02em;font-weight:740;color:var(--ink);text-wrap:balance}
+html[data-lang="en"] .section-head h2{letter-spacing:-.03em}
+.section-lead{margin-top:10px;font-size:14.5px;line-height:1.7;color:var(--muted);max-width:68ch;text-wrap:pretty}
+
+/* Problem */
+.problem-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.problem-card{padding:19px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-sm)}
+.card-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;margin-bottom:13px}
+.problem-card .card-icon{background:var(--surface-3);color:var(--ink-2)}
+.card-icon .icon{width:18px;height:18px}
+.problem-card h3{font-size:14.5px;line-height:1.4;font-weight:670;color:var(--ink);margin-bottom:6px}
+.problem-card p{font-size:13px;line-height:1.65;color:var(--muted)}
+.outcome{display:flex;align-items:baseline;gap:12px;margin-top:14px;padding:13px 16px;border:1px solid var(--line);border-left:3px solid var(--primary);border-radius:11px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.outcome-label{flex:none;font:700 9.5px/1.5 var(--mono);letter-spacing:.08em;color:var(--primary);white-space:nowrap}
+.outcome p{font-size:13px;line-height:1.6;color:var(--ink-2)}
+
+/* Install */
+.install-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:22px;align-items:start;margin-top:24px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.step{display:grid;grid-template-columns:26px 1fr;gap:11px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.step-num{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary);font:700 11px/1 var(--mono);margin-top:1px}
+.step h3{font-size:13.5px;font-weight:660;line-height:1.4;color:var(--ink);margin-bottom:3px}
+.step p{font-size:12.5px;line-height:1.68;color:var(--muted)}
+.code-window{background:var(--code-bg);border:1px solid var(--code-line);border-radius:15px;overflow:hidden;box-shadow:var(--shadow-lg);color:var(--code-ink)}
+.code-head{display:flex;align-items:center;gap:9px;padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.08);color:var(--code-muted);font:600 10px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase}
+.code-dots{display:flex;gap:5px;margin-right:2px;flex:none}
+.code-dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}
+.copy-btn{margin-left:auto;display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 8px;border:1px solid rgba(255,255,255,.14);border-radius:7px;background:rgba(255,255,255,.06);color:var(--code-ink);font:600 10.5px/1 var(--font);cursor:pointer;transition:background .16s ease,border-color .16s ease,color .16s ease;text-transform:none;letter-spacing:0}
+.copy-btn:hover{background:rgba(255,255,255,.12)}
+.copy-btn.copied{border-color:rgba(97,213,173,.55);color:#7be0b9}
+.copy-btn .icon{width:12px;height:12px}
+.code-body{margin:0;padding:15px 14px;font:550 12.5px/1.75 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--code-ink)}
+.code-body code{font:inherit;color:inherit;background:none;border:0;padding:0}
+.code-body .prompt{color:#7ea0ff;user-select:none;margin-right:7px}
+.code-foot{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:9px 12px;border-top:1px solid rgba(255,255,255,.08);font:500 10px/1.5 var(--mono);color:var(--code-muted)}
+.code-foot .icon{width:12px;height:12px}
+.code-foot code{color:var(--code-ink);font-size:10.5px;overflow-wrap:anywhere}
+.code-foot a{margin-left:auto;color:#a9bcff;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.code-foot a:hover{color:#fff}
+.code-foot a .icon{width:11px;height:11px}
+.fine-notes{display:grid;gap:7px;margin-top:11px;padding:0 2px}
+.fine-note{display:flex;gap:7px;align-items:flex-start;font-size:11.5px;line-height:1.65;color:var(--muted)}
+.fine-note>.icon{width:13px;height:13px;margin-top:3px;color:var(--muted)}
+
+/* Inline code */
+.step code,.fine-note code,.entry-desc code,.store-note code,.outcome p code,.market-desc code{font-family:var(--mono);font-size:.88em;background:var(--surface-3);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--ink);overflow-wrap:anywhere}
+
+/* Configuration */
+.config-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:20px;align-items:start;margin-top:24px}
+.entry-card{padding:19px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-sm)}
+.entry-card>h3{font-size:14px;font-weight:670;margin-bottom:14px}
+.entry-items{display:grid;gap:13px}
+.entry-item{display:grid;grid-template-columns:30px 1fr;gap:10px}
+.entry-icon{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary)}
+.entry-icon.teal{background:var(--teal-soft);color:var(--teal)}
+.entry-icon .icon{width:15px;height:15px}
+.entry-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;font-weight:650;line-height:1.45;color:var(--ink)}
+.entry-desc{margin-top:2px;font-size:12.5px;line-height:1.65;color:var(--muted)}
+.tag{display:inline-flex;align-items:center;height:19px;padding:0 6px;border-radius:5px;font:650 9px/1 var(--mono);letter-spacing:.03em;white-space:nowrap}
+.tag.primary{background:var(--primary-soft);color:var(--primary)}
+.tag.neutral{background:var(--surface-3);color:var(--muted);border:1px solid var(--line)}
+.store-note{margin-top:15px;padding-top:13px;border-top:1px dashed var(--line-strong);font-size:12px;line-height:1.7;color:var(--muted)}
+.store-note p+p{margin-top:6px}
+.store-note a{color:var(--primary);font-weight:600;white-space:nowrap}
+.store-note a .icon{width:11px;height:11px;margin-left:2px}
+.table-card{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);overflow:hidden;box-shadow:var(--shadow-sm)}
+.table-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.table-head h3{font-size:13.5px;font-weight:670}
+.table-head a{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--primary);white-space:nowrap}
+.table-head a .icon{width:12px;height:12px}
+.table-scroll{overflow-x:auto}
+table{width:100%;min-width:500px;border-collapse:collapse;font-size:12.5px;line-height:1.6}
+th{padding:8px 14px;text-align:left;font:700 9.5px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--surface-2);border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--muted);overflow-wrap:anywhere}
+tbody tr:last-child td{border-bottom:0}
+td:first-child{width:33%}
+td:nth-child(2){width:16%}
+td code{background:none;border:0;padding:0;font-size:11.5px}
+td:first-child code{color:var(--primary);font-weight:600}
+td:nth-child(2) code{color:var(--teal);font-weight:600}
+.cell-label{display:none}
+
+/* Capabilities */
+.feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.feature-card{position:relative;padding:19px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-sm);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.feature-card:hover{transform:translateY(-2px);border-color:var(--line-strong);box-shadow:var(--shadow)}
+.feature-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(145deg,var(--primary-soft),var(--teal-soft));color:var(--primary);margin-bottom:13px}
+.feature-icon .icon{width:18px;height:18px}
+.feature-card h3{font-size:14.5px;font-weight:670;line-height:1.4;color:var(--ink);margin-bottom:6px;padding-right:24px}
+.feature-card p{font-size:13px;line-height:1.65;color:var(--muted)}
+.feature-index{position:absolute;top:18px;right:18px;font:700 10px/1 var(--mono);color:var(--line-strong)}
+.flow-wrap{margin-top:22px}
+.flow-label{display:inline-flex;align-items:center;gap:7px;font:700 9.5px/1 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.flow-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.flow-step{padding:12px 13px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.flow-head{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.flow-num{font:700 9.5px/1 var(--mono);color:var(--primary);background:var(--primary-soft);padding:3px 5px;border-radius:5px;flex:none}
+.flow-step strong{font-size:12.5px;font-weight:660;color:var(--ink);line-height:1.4}
+.flow-desc{display:block;font-size:11.5px;line-height:1.6;color:var(--muted)}
+
+/* Signature highlights */
+.highlight-head{display:flex;align-items:center;gap:10px;margin-top:24px}
+.highlight-label{font:700 9.5px/1 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--primary);white-space:nowrap}
+.highlight-rule{height:1px;flex:1;background:var(--line)}
+.highlight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}
+.highlight-card{display:flex;gap:12px;align-items:flex-start;padding:17px;border:1px solid var(--primary-border);border-radius:var(--radius);background:linear-gradient(145deg,var(--primary-soft),var(--surface) 72%);box-shadow:var(--shadow-sm);transition:transform .18s ease,box-shadow .18s ease}
+.highlight-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.highlight-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--surface);color:var(--primary);border:1px solid var(--line);box-shadow:var(--shadow-sm);flex:none}
+.highlight-icon .icon{width:18px;height:18px}
+.highlight-copy{min-width:0}
+.highlight-index{display:block;font:700 9px/1 var(--mono);letter-spacing:.08em;color:var(--primary);margin-bottom:4px}
+.highlight-card h3{font-size:14px;line-height:1.4;font-weight:680;color:var(--ink);margin-bottom:4px}
+.highlight-card p{font-size:12.5px;line-height:1.62;color:var(--muted)}
+.feature-subhead{margin-top:20px;font:700 9.5px/1 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+
+/* Family */
+.family-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:24px}
+.family-card{display:flex;flex-direction:column;min-height:198px;padding:17px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-sm);color:var(--ink);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+a.family-card:hover{transform:translateY(-2px);border-color:var(--line-strong);box-shadow:var(--shadow);color:var(--ink)}
+.family-card.current{border-color:var(--primary-border);background:linear-gradient(180deg,var(--primary-soft),var(--surface) 62%);box-shadow:0 10px 24px -18px rgba(62,88,214,.55)}
+.family-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}
+.family-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm);flex:none}
+.family-icon svg{width:26px;height:26px;display:block}
+.family-tag{font:700 9px/1 var(--mono);letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:4px 6px;background:var(--surface)}
+.family-card h3{font-size:14px;font-weight:680;line-height:1.4;margin-bottom:6px}
+.family-card p{font-size:12.5px;line-height:1.65;color:var(--muted);flex:1}
+.family-foot{display:inline-flex;align-items:center;gap:5px;margin-top:13px;font-size:11.5px;font-weight:650;color:var(--primary)}
+.family-foot .icon{width:13px;height:13px}
+.market-bar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:16px;padding:15px 17px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-sm);flex-wrap:wrap}
+.market-info{display:flex;gap:11px;align-items:flex-start;min-width:min(100%,360px);flex:1}
+.market-icon{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary);flex:none}
+.market-icon .icon{width:16px;height:16px}
+.market-info strong{display:block;font-size:13px;font-weight:660;color:var(--ink);line-height:1.4}
+.market-desc{display:block;margin-top:2px;font-size:11.5px;line-height:1.6;color:var(--muted)}
+.market-links{display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:100%}
+.market-url,.market-sub{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--primary);font-weight:600;max-width:100%}
+.market-url code{font:550 10.5px/1.5 var(--mono);color:inherit;overflow-wrap:anywhere;text-align:left}
+.market-url .icon{width:12px;height:12px;flex:none}
+.market-sub{font-size:10.5px;color:var(--muted);font-weight:500}
+.market-sub code{font:500 10px/1.5 var(--mono);overflow-wrap:anywhere;text-align:left}
+
+/* Footer */
+.footer{background:var(--surface);padding:34px 0 22px}
+.footer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:28px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+.footer-brand{display:flex;gap:11px;align-items:flex-start;max-width:440px}
+.footer-brand .brand-mark{width:30px;height:30px}
+.footer-brand strong{display:block;font-size:13.5px;font-weight:700}
+.footer-brand p{margin-top:3px;font-size:12px;line-height:1.65;color:var(--muted)}
+.footer-links{display:flex;flex-wrap:wrap;gap:5px 15px;justify-content:flex-end;font-size:12px;font-weight:550}
+.footer-links a{color:var(--ink-2);display:inline-flex;align-items:center;gap:3px;padding:3px 0}
+.footer-links a:hover{color:var(--primary)}
+.footer-links a .icon{width:11px;height:11px;color:var(--muted)}
+.footer-bottom{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-top:16px;font-size:11px;color:var(--muted)}
+.footer-bottom .meta{font-family:var(--mono);font-size:10.5px}
+.footer-bottom a{color:var(--muted);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.footer-bottom a:hover{color:var(--ink)}
+
+/* Responsive */
+@media (max-width:1020px){
+  .hero-inner{grid-template-columns:1fr;gap:34px}
+  .hero-stage{justify-self:start;max-width:560px}
+  .install-grid,.config-grid{grid-template-columns:1fr}
+  .family-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:900px){
+  .nav{display:none}
+  .highlight-grid,.feature-grid{grid-template-columns:1fr}
+  .flow-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .problem-grid{grid-template-columns:1fr}
+  .problem-card{display:grid;grid-template-columns:36px 1fr;column-gap:13px;align-items:start}
+  .problem-card .card-icon{grid-row:span 2;margin-bottom:0}
+}
+@media (max-width:680px){
+  .shell{width:min(var(--max),calc(100% - 32px))}
+  .topbar-inner{gap:10px;height:58px}
+  .brand-sub{display:none}
+  .hero{padding:34px 0 42px}
+  .hero-inner{gap:28px}
+  .product-icon{width:40px;height:40px;border-radius:11px}
+  .product-icon svg{width:28px;height:28px}
+  .hero-lead{font-size:15px}
+  .hero-actions .btn{flex:1 1 auto}
+  .section{padding:40px 0}
+  .highlight-grid,.feature-grid,.family-grid,.flow-steps{grid-template-columns:1fr}
+  .outcome{flex-direction:column;gap:5px;align-items:flex-start}
+  .window-body{padding:13px}
+  .footer-top{flex-direction:column}
+  .footer-links{justify-content:flex-start}
+  .market-links{align-items:flex-start}
+  .table-head{padding:12px 13px}
+  .table-scroll{overflow:visible}
+  table{display:block;min-width:0}
+  thead{display:none}
+  tbody{display:block}
+  tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;padding:11px 14px;border-bottom:1px solid var(--line)}
+  tbody tr:last-child{border-bottom:0}
+  td{padding:0;border:0;width:auto}
+  td:first-child{width:auto;grid-column:1}
+  td:nth-child(2){width:auto;grid-column:2;text-align:right;white-space:nowrap}
+  td:nth-child(3){grid-column:1 / -1}
+  td:nth-child(2) .cell-label{display:inline;margin-right:5px;font:600 9px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+}
+@media (max-width:460px){
+  .github-link .gh-label{display:none}
+  .github-link{padding:0 9px}
+  .lang-toggle{padding:0 9px}
+  .hero h1{font-size:30px}
+  html[data-lang="en"] .hero h1{font-size:29px}
+  .meta-chip{font-size:10px}
+  .finding-loc{max-width:124px}
+  .approval-card{flex-wrap:wrap}
+  .approval-card .mini-actions{width:100%;justify-content:flex-end}
+  .toast-time{display:none}
+  .receipt-status{display:none}
+  .scope-note{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
 </style>
 </head>
-<body class="lang-zh">
-<header class="site">
-  <div class="wrap nav">
-    <a class="brand" href="./">
-      <img src="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/icon.svg" alt="">
-      <span>dsh-root-temp-guard</span>
-    </a>
-    <nav class="nav-links">
-      <a href="#features"><span class="zh">特性</span><span class="en">Features</span></a>
-      <a href="#settings"><span class="zh">设置页</span><span class="en">Settings</span></a>
-      <a href="#install"><span class="zh">安装</span><span class="en">Install</span></a>
-      <a href="#community"><span class="zh">社区</span><span class="en">Community</span></a>
-      <a href="#family"><span class="zh">插件家族</span><span class="en">Plugin family</span></a>
-      <a href="https://github.com/lizhijie429/dsh-root-temp-guard">GitHub ↗</a>
-      <button class="lang" id="lang" type="button">EN</button>
-    </nav>
-  </div>
-</header>
-
-<main>
-  <section class="hero wrap">
-    <span class="eyebrow">DSH Host Plugin · bundle + web client</span>
-    <h1>
-      <span class="zh">临时文件</span>
-      <span class="en">Temp File</span>
-    </h1>
-    <p class="sub">
-      <span class="zh">把「临时产物统一放 <code>tmp/</code>」从文字约定变成执行期拦截：缺少统一临时目录时自动创建并写入 <code>.gitignore</code>，四层检查覆盖文件工具与命令类工具，回合结束把新增的根目录临时项移入 <code>tmp/_quarantine/</code>，并提供保存即生效的图形化设置页。</span>
-      <span class="en">Turn “keep temporary artifacts under <code>tmp/</code>” from a written convention into an enforced check: the unified temp directory is created and added to <code>.gitignore</code> automatically, four enforcement layers cover file and shell tools, new root temp entries are moved into <code>tmp/_quarantine/</code> at turn end, and a graphical settings page saves live.</span>
-    </p>
-    <div class="cta">
-      <a class="btn primary" href="#install"><span class="zh">安装</span><span class="en">Install</span></a>
-      <a class="btn" href="https://github.com/lizhijie429/dsh-root-temp-guard">GitHub</a>
-      <a class="btn" href="https://lizhijie429.github.io/dsh-root-temp-guard/index.json"><span class="zh">插件市场索引</span><span class="en">Market index</span></a>
-    </div>
-    <div class="quick">
-      <code>dsh plugin --profile web add dsh-root-temp-guard</code>
-      <span class="pill ok"><span class="zh">已在 npm 发布</span><span class="en">published on npm</span></span>
-      <span class="pill ok"><span class="zh">MIT</span><span class="en">MIT</span></span>
-    </div>
-  </section>
-
-  <section class="wrap">
-    <div class="shots">
-      <figure class="shot" style="margin:0" id="settings">
-        <img src="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/settings-page.png" alt="Graphical settings page">
-        <figcaption><span class="zh">设置 →「临时文件」：15 项配置（0.11 起分 6 组展示），保存即生效，可放弃修改或恢复默认；已安装为组合包时也可从插件行的「配置」打开。图为 0.10 版；0.14 起为单列卡片 + 字段 tooltip 布局，截图尚未更新</span><span class="en">Settings → "Temp file": 15 fields (grouped into six cards since 0.11), live saves, discard or reset to defaults; installed bundles can open the same form from the row's Configure. The screenshot shows the 0.10 layout; since 0.14 the cards are single-column with a tooltip per field (screenshot not updated yet)</span></figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section class="wrap" id="features">
-    <h2><span class="zh">四层拦截，fail-open</span><span class="en">Four layers, fail-open</span></h2>
-    <p class="lead">
-      <span class="zh">文件类工具走参数层与已解析目标层；命令类工具做启发式文本匹配；回合结束清扫兜底。任何内部异常一律放行并记日志，不会卡死工具调用。</span>
-      <span class="en">File tools are checked at the argument and resolved-target layers, shell tools are matched heuristically, and a turn-end sweep backstops both. Internal errors fail open and are logged.</span>
-    </p>
-    <div class="grid three">
-      <div class="card"><div class="ico">1</div><h3><span class="zh">提前拒绝</span><span class="en">Early deny</span></h3><p><span class="zh"><code>tools/pre-execute</code> 在审批之前返回 deny；warn 模式只记日志。</span><span class="en"><code>tools/pre-execute</code> denies before approval; warn mode only logs.</span></p></div>
-      <div class="card"><div class="ico">2</div><h3><span class="zh">单调守卫</span><span class="en">Monotonic guard</span></h3><p><span class="zh"><code>ctx.tools.guard()</code> 在审批之后执行，按会话当前工作目录解析路径。</span><span class="en"><code>ctx.tools.guard()</code> runs after approval and resolves against the session's current directory.</span></p></div>
-      <div class="card"><div class="ico">3</div><h3><span class="zh">已解析目标</span><span class="en">Resolved target</span></h3><p><span class="zh">监听 <code>fs/write-intent</code> / <code>fs/edit-intent</code>，用 realpath 身份判定，junction 无法绕过。</span><span class="en">Listens to <code>fs/write-intent</code> / <code>fs/edit-intent</code> and judges by realpath, so junctions cannot hide entries.</span></p></div>
-      <div class="card"><div class="ico">4</div><h3><span class="zh">回合结束清扫</span><span class="en">Turn-end sweep</span></h3><p><span class="zh">把本轮新增的根目录临时项移动到 <code>tmp/_quarantine/</code>，可人工恢复；并发回合时只移动"所有活跃会话启动之后新增"的条目，其他活跃会话启动前已存在的条目不移动。</span><span class="en">New root temp entries move to <code>tmp/_quarantine/</code> for manual recovery; with concurrent turns only entries that appeared after every active session started are moved, and entries that pre-date another active session stay.</span></p></div>
-      <div class="card"><div class="ico">⚙</div><h3><span class="zh">实时配置</span><span class="en">Live config</span></h3><p><span class="zh">根 <code>.volatile()</code> Config schema，设置页保存后无需重启；转 warn 只看日志。</span><span class="en">Root <code>.volatile()</code> Config schema; saves apply without a restart, and warn mode logs instead of denying.</span></p></div>
-      <div class="card"><div class="ico">◎</div><h3><span class="zh">会话根感知</span><span class="en">Session-root aware</span></h3><p><span class="zh">工作区根目录来自当前会话，换项目自动生效；只有显式配置时才固定根目录。</span><span class="en">The workspace root comes from the session, so switching projects just works; pin it only explicitly.</span></p></div>
-      <div class="card"><div class="ico">↻</div><h3><span class="zh">单列设置页</span><span class="en">Single-column settings</span></h3><p><span class="zh">与「隐私检查」一致的行布局：6 张分组卡片单列排布、标签/控件行、字段 ⓘ tooltip、底部保存卡片与右下角提示；仍是 <code>settings.section</code> 里的 React 组件。</span><span class="en">The same row layout as Push Privacy Guard: six grouped cards in one column, label/control rows, ⓘ field tooltips, a bottom save card and bottom-right toasts — still a React component in <code>settings.section</code>.</span></p></div>
-    </div>
-    <div class="note" style="margin-top:16px">
-      <span class="zh"><strong>定位说明：</strong>这是卫生/约定守卫，不是安全边界；命令类只做启发式匹配，真正的边界是 DSH 沙箱。</span>
-      <span class="en"><strong>Scope:</strong> this is a hygiene/convention guard, not a security boundary. Shell matching is heuristic; the DSH sandbox is the real boundary.</span>
-    </div>
-  </section>
-
-  <section class="wrap">
-    <h2><span class="zh">工作方式</span><span class="en">How it works</span></h2>
-    <div class="flow"><span class="dim">// DSH 0.3.0 tool pipeline</span><br>
-tools/pre-execute <span class="dim">→</span> ctx.tools.guard() <span class="dim">→</span> execute<br>
-&nbsp;&nbsp;write / edit / str_replace_editor / apply_patch <span class="dim">→</span> fs.resolve <span class="dim">→</span> fs/write-intent | fs/edit-intent <span class="dim">→</span> ctx.fs<br>
-&nbsp;&nbsp;session/event turn/start <span class="dim">→</span> prepare tmp/ + .gitignore<br>
-&nbsp;&nbsp;session/event turn/end <span class="dim">→</span> quarantine sweep</div>
-  </section>
-
-  <section class="wrap" id="install">
-    <h2><span class="zh">两种安装方式</span><span class="en">Two ways to install</span></h2>
-    <div class="steps">
-      <div class="card">
-        <h3><span class="zh">CLI profile（组合包）</span><span class="en">CLI profile (bundle)</span></h3>
-        <p><span class="zh">web / headless 等由 CLI 管理的 profile，安装后自动插入 <code>root-temp-guard</code> 行。</span><span class="en">For web/headless profiles managed by the CLI; installation inserts the <code>root-temp-guard</code> row automatically.</span></p>
-        <pre>dsh plugin --profile web add dsh-root-temp-guard</pre>
-        <p style="margin-top:10px"><span class="zh">或从本地目录安装（开发调试）</span><span class="en">Or from a local directory (development)</span></p>
-        <pre>dsh plugin --profile web add "file:$env:USERPROFILE\.dsh\plugins\dsh-root-temp-guard"</pre>
-      </div>
-      <div class="card">
-        <h3><span class="zh">桌面 profile（绝对路径）</span><span class="en">Desktop profile (absolute path)</span></h3>
-        <p><span class="zh">desktop profile 由 Electron 管理，在 <code>cordis.patch.yml</code> 末尾插入：</span><span class="en">The desktop profile is Electron-managed; append this to its <code>cordis.patch.yml</code>:</span></p>
-        <pre>- insert:
-    - id: root-temp-guard
-      name: '&lt;用户目录&gt;\.dsh\plugins\dsh-root-temp-guard\index.mjs'
-      config:
-        tmpDirName: tmp</pre>
-        <p style="margin-top:10px"><span class="zh">代码改动后重启一次并刷新页面；设置页入口随后出现。</span><span class="en">Restart once after code changes and refresh the page; the settings entry then appears.</span></p>
-      </div>
-    </div>
-  </section>
-
-  <section class="wrap" id="community">
-    <h2><span class="zh">市场与社区</span><span class="en">Market &amp; community</span></h2>
-    <div class="linklist">
-      <a href="https://lizhijie429.github.io/dsh-root-temp-guard/index.json"><span class="zh">DSH 插件市场索引</span><span class="en">DSH market index</span><span>index.json ↗</span></a>
-      <a href="https://www.npmjs.com/package/dsh-root-temp-guard"><span class="zh">npm 包</span><span class="en">npm package</span><span>npm ↗</span></a>
-      <a href="https://github.com/lizhijie429/dsh-root-temp-guard"><span class="zh">GitHub 仓库</span><span class="en">GitHub repository</span><span>lizhijie429 ↗</span></a>
-      <a href="https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/11726"><span class="zh">awesome-dsh-plugin 条目</span><span class="en">awesome-dsh-plugin entry</span><span>merged ↗</span></a>
-      <a href="https://dshpluginhub.ai/zh/plugins/dsh-root-temp-guard"><span class="zh">DSH Plugin Hub</span><span class="en">DSH Plugin Hub</span><span>↗</span></a>
-      <a href="https://dsh-hub.cc/plugins/lizhijie429/dsh-root-temp-guard"><span class="zh">DSH Hub</span><span class="en">DSH Hub</span><span>↗</span></a>
-      <a href="https://deepseekplugin.org/plugins/submitted?slug=lizhijie429-2f-dsh-2d-root-2d-temp-2d-guard"><span class="zh">deepseekplugin.org 收录</span><span class="en">deepseekplugin.org listing</span><span>↗</span></a>
-    </div>
-  </section>
-
-<section class="wrap" id="family">
-    <h2><span class="zh">DSH 插件家族</span><span class="en">DSH plugin family</span></h2>
-    <p class="lead"><span class="zh">同一作者发布的四个 DSH 插件，各自独立安装，可按需组合使用。</span><span class="en">Four DSH plugins by the same author — install independently or combine them as needed.</span></p>
-    <div class="family-grid">
-      <a class="family-card" href="https://lizhijie429.github.io/dsh-task-notifier/" rel="noopener">
-        <span class="family-kicker">NOTIFY</span>
-        <strong><span class="zh">DSH 任务通知</span><span class="en">DSH Task Notifier</span></strong>
-        <p><span class="zh">任务状态、审批与提问提醒，失败请求自动继续。</span><span class="en">Task outcomes, approval/question reminders and auto-continue after failures.</span></p>
-        <span class="go"><span class="zh">打开主页 ↗</span><span class="en">Open page ↗</span></span>
-      </a>
-      <div class="family-card current" aria-current="page">
-        <span class="family-kicker">WORKSPACE</span>
-        <strong><span class="zh">DSH 临时文件</span><span class="en">DSH Temp File</span></strong>
-        <p><span class="zh">拦截根目录临时产物，自动准备 tmp/ 并在回合结束清扫。</span><span class="en">Blocks root temp artifacts, prepares tmp/ and sweeps at turn end.</span></p>
-        <span class="go"><span class="zh">当前页面</span><span class="en">Current page</span></span>
-      </div>
-      <a class="family-card" href="https://lizhijie429.github.io/dsh-push-privacy-guard/" rel="noopener">
-        <span class="family-kicker">PRIVACY</span>
-        <strong><span class="zh">提交推送隐私检查</span><span class="en">Push Privacy Guard</span></strong>
-        <p><span class="zh">commit / push 前扫描敏感信息，命中时走审批与三级白名单。</span><span class="en">Scans commit/push for secrets and private data, with approval and three-level whitelists.</span></p>
-        <span class="go"><span class="zh">打开主页 ↗</span><span class="en">Open page ↗</span></span>
-      </a>
-      <a class="family-card" href="https://lizhijie429.github.io/dsh-plugin-runtime-gate/" rel="noopener">
-        <span class="family-kicker">VERIFY</span>
-        <strong><span class="zh">运行时门禁</span><span class="en">Runtime Gate</span></strong>
-        <p><span class="zh">在隔离 DSH 中真实安装并运行插件，输出收据与兼容性矩阵。</span><span class="en">Installs and runs plugins in an isolated DSH runtime, emitting receipts and a compatibility matrix.</span></p>
-        <span class="go"><span class="zh">打开主页 ↗</span><span class="en">Open page ↗</span></span>
-      </a>
-    </div>
-  </section>
+<body>
+<a class="skip-link" href="#main">跳到主要内容 / Skip to content</a>
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></symbol><symbol id="i-click" viewBox="0 0 24 24"><path d="M9 9l10 4-4.2 1.3L13.5 19 9 9z"/><path d="M4 4l1.5 1.5M10 3v2M3 10h2"/></symbol><symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c7 0 10 7 10 7a17 17 0 0 1-3.2 4.2"/><path d="M6.2 6.2A17 17 0 0 0 2 12s3 7 10 7a10 10 0 0 0 4.6-1.1"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 16l9 5 9-5"/></symbol><symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M18 9c0 5-6 3-12 5"/></symbol><symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/><path d="M12 7v2M12 15v2M7 12h2M15 12h2"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9"/><path d="M17 6l2 2"/><path d="M14 9l2 2"/></symbol><symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l2.5 2.5L16 9"/></symbol><symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></symbol><symbol id="i-package" viewBox="0 0 24 24"><path d="M12 3l9 5v8l-9 5-9-5V8l9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></symbol><symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 7v6l-4 2v-8L4 5z"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol><symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol><symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4 1.5-4-2.5-6-3m12 6v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></symbol><symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol><symbol id="i-workflow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3z"/><path d="M14 3v4h4"/></symbol></svg>
+<header class="topbar"><div class="shell topbar-inner"><a class="brand" href="#main" aria-label="DSH Plugins"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="7" height="7" rx="2" fill="currentColor"/><rect x="13" y="4" width="7" height="7" rx="2" fill="currentColor" opacity=".68"/><rect x="4" y="13" width="7" height="7" rx="2" fill="currentColor" opacity=".68"/><rect x="13" y="13" width="7" height="7" rx="2" fill="currentColor"/></svg></span><span>DSH Plugins</span><span class="brand-sub"><span class="zh">根目录临时文件守卫</span><span class="en">Root Temp Guard</span></span></a><nav class="nav" aria-label="页面导航 / Page sections"><a href="#problem"><span class="zh">问题</span><span class="en">Problem</span></a><a href="#install"><span class="zh">安装</span><span class="en">Install</span></a><a href="#config"><span class="zh">配置</span><span class="en">Configure</span></a><a href="#capabilities"><span class="zh">能力</span><span class="en">Capabilities</span></a><a href="#family"><span class="zh">生态</span><span class="en">Family</span></a></nav><div class="top-actions"><button class="lang-toggle" type="button" aria-label="Switch language / 切换语言"><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg><span class="when-zh">EN</span><span class="when-en">中文</span></button><a class="github-link" href="https://github.com/lizhijie429/dsh-root-temp-guard" target="_blank" rel="noopener" aria-label="GitHub repository"><svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span class="gh-label">GitHub</span></a></div></div></header>
+<main id="main">
+<section class="hero"><div class="shell hero-inner"><div class="hero-copy"><div class="product-lockup"><span class="product-icon"><svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true"><defs><linearGradient id="hero-rtg-folder" x1="10" y1="10" x2="26" y2="27" gradientUnits="userSpaceOnUse"><stop stop-color="#7CB7FF"/><stop offset="1" stop-color="#3E58D6"/></linearGradient><linearGradient id="hero-rtg-clock" x1="19.6" y1="17.8" x2="26.4" y2="24.6" gradientUnits="userSpaceOnUse"><stop stop-color="#51CFDB"/><stop offset="1" stop-color="#108792"/></linearGradient><mask id="hero-rtg-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36"><rect width="36" height="36" fill="#FFFFFF"/><circle cx="22.9" cy="21.2" r="5.3" fill="#000000"/></mask></defs><path d="M9.4 9.3H13.5C14.2 9.3 14.9 9.6 15.4 10.1L17.2 11.9H26.6C28 11.9 29.1 13 29.1 14.4V24.9C29.1 26.3 28 27.4 26.6 27.4H9.4C8 27.4 6.9 26.3 6.9 24.9V11.8C6.9 10.4 8 9.3 9.4 9.3Z" fill="url(#hero-rtg-folder)" mask="url(#hero-rtg-gap)"/><circle cx="22.9" cy="21.2" r="4.05" fill="url(#hero-rtg-clock)"/><path d="M22.9 18.6V21.2H25.4" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><div class="product-name"><span class="zh">根目录临时文件守卫</span><span class="en">Root Temp Guard</span></div><div class="product-meta"><span class="category zh">仓库卫生</span><span class="category en">WORKSPACE HYGIENE</span><span class="meta-dot">·</span><code>dsh-root-temp-guard</code></div></div></div><h1><span class="zh">把临时文件挡在<br><em>仓库根目录之外。</em></span><span class="en">Keep temporary files <em>out of your workspace root.</em></span></h1><p class="hero-lead"><span class="zh">在 DSH 工具执行层拦截根目录临时目录与文件，自动准备统一 tmp/ 和 .gitignore，并在回合结束把遗留项移入可恢复的隔离区。</span><span class="en">Blocks temporary files and folders at the workspace root, prepares one tmp/ directory and .gitignore, then sweeps new clutter into a recoverable quarantine at turn end.</span></p><div class="hero-actions"><a class="btn btn-primary" href="#install"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg><span class="zh">安装插件</span><span class="en">Install plugin</span></a><a class="btn btn-secondary" href="https://github.com/lizhijie429/dsh-root-temp-guard" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span class="zh">查看源码</span><span class="en">View source</span><svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a></div><div class="meta-row" aria-label="兼容性与许可 / Compatibility and license"><span class="meta-chip"><span class="dot"></span>DSH ^0.3.0-rc.5</span><span class="meta-chip">Node ≥24.9</span><span class="meta-chip"><span class="zh">零运行时依赖</span><span class="en">Zero runtime deps</span></span><span class="meta-chip">MIT</span></div></div><div class="hero-stage" aria-hidden="true"><div class="window"><div class="window-bar"><span class="dots"><i></i><i></i><i></i></span><span class="window-title">workspace / root-temp-guard</span><span class="window-status">GUARDED</span></div><div class="window-body"><div class="tree"><div class="tree-root"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span>workspace/</span></div><div class="tree-kids"><div class="tree-row blocked"><span class="tree-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="tree-name">_tmp_probe/</span><span class="flag danger">DENIED</span></div><div class="tree-row blocked"><span class="tree-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="tree-name">scratch/</span><span class="flag danger">DENIED</span></div><div class="tree-row blocked"><span class="tree-icon"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg></span><span class="tree-name">build.log</span><span class="flag danger">DENIED</span></div><div class="tree-row allowed"><span class="tree-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="tree-name">tmp/</span><span class="flag ok">ALLOWED</span></div><div class="tree-sub"><div class="tree-row swept"><span class="tree-icon"><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg></span><span class="tree-name">_quarantine/</span><span class="flag neutral">SWEPT</span></div></div><div class="tree-row allowed"><span class="tree-icon"><svg class="icon" aria-hidden="true"><use href="#i-git"></use></svg></span><span class="tree-name">.gitignore</span><span class="flag ok">+ /tmp/</span></div></div></div><div class="preview-foot"><span class="foot-pill"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>4 layers</span><span class="foot-pill"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>fail-open</span><span class="foot-pill ok"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>clean root</span></div></div></div></div></div></section>
+<section class="section" id="problem"><div class="shell"><div class="section-head"><span class="section-index">01 · <span class="zh">问题</span><span class="en">Problem</span></span><h2><span class="zh">仓库根目录，不该是 Agent 的草稿纸</span><span class="en">The workspace root is not a scratchpad.</span></h2><p class="section-lead"><span class="zh">靠文字约定约束临时文件并不可靠；等提交前才发现，已经晚了。</span><span class="en">A written convention cannot enforce itself — and cleanup after the fact is risky.</span></p></div><div class="problem-grid"><article class="problem-card"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><h3><span class="zh">根目录被临时产物污染</span><span class="en">Root clutter</span></h3><p><span class="zh"><code>_tmp_*</code>、<code>scratch/</code>、<code>build.log</code>、<code>*.bak</code> 散落在根目录，Git 状态一团乱。</span><span class="en"><code>_tmp_*</code>, <code>scratch/</code>, <code>build.log</code> and <code>*.bak</code> pile up at the root and pollute Git status.</span></p></article><article class="problem-card"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-ban"></use></svg></span><h3><span class="zh">约定管不住工具调用</span><span class="en">Conventions do not enforce</span></h3><p><span class="zh">只写在 <code>AGENTS.md</code> 里的规则，挡不住每一次 write、命令或补丁。</span><span class="en">Rules written only in <code>AGENTS.md</code> cannot stop every write, shell command or patch.</span></p></article><article class="problem-card"><span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span><h3><span class="zh">事后清理容易误删</span><span class="en">Risky cleanup</span></h3><p><span class="zh">命令工具、符号链接与并发会话让手工判断归属既费力又不可靠。</span><span class="en">Shell tools, symlinks and concurrent sessions make manual ownership checks slow and unreliable.</span></p></article></div><div class="outcome"><span class="outcome-label"><span class="zh">结果</span><span class="en">OUTCOME</span></span><p><span class="zh">在写入前拦截，为临时产物准备统一、可恢复的 tmp/ 归宿。</span><span class="en">Intercept before write and give temporary artifacts one recoverable home under tmp/.</span></p></div></div></section>
+<section class="section" id="install"><div class="shell"><div class="section-head"><span class="section-index">02 · <span class="zh">安装</span><span class="en">Install</span></span><h2><span class="zh">从 npm 安装，三步开始使用</span><span class="en">Install from npm in three steps</span></h2><p class="section-lead"><span class="zh">桌面端与 CLI 走同一条安装链路；设置入口始终保留在插件页。</span><span class="en">Desktop and CLI share one install path; the Plugins page entry is always available.</span></p></div><div class="install-grid"><ol class="steps"><li class="step"><span class="step-num">1</span><div><h3><span class="zh">桌面端安装</span><span class="en">DSH Desktop</span></h3><p><span class="zh">打开 <strong>插件 → 添加插件</strong>，输入完整包名 <code>dsh-root-temp-guard</code>。</span><span class="en">Open <strong>Plugins → Add plugin</strong> and enter <code>dsh-root-temp-guard</code>.</span></p></div></li><li class="step"><span class="step-num">2</span><div><h3><span class="zh">Web / headless / 自建 profile</span><span class="en">Web / headless / custom profile</span></h3><p><span class="zh">运行下方命令，把插件加入当前 profile。</span><span class="en">Run the command shown here to add the plugin to the active profile.</span></p></div></li><li class="step"><span class="step-num">3</span><div><h3><span class="zh">打开设置页</span><span class="en">Open the settings page</span></h3><p><span class="zh">进入 <strong>插件</strong> 页的已安装插件包，点击组件行 <code>临时文件 ›</code>。 安装后默认启用并拦截根目录临时项，无需额外操作。</span><span class="en">Open <strong>Plugins</strong> → the installed bundle → click <code>Temp file ›</code>. It is enabled by default and blocks root temp items with no extra setup.</span></p></div></li></ol><div class="install-aside"><div class="code-window"><div class="code-head"><span class="code-dots"><i></i><i></i><i></i></span><span>DSH CLI · PowerShell / bash</span><button class="copy-btn" type="button" data-copy="dsh plugin --profile web add dsh-root-temp-guard" aria-label="复制安装命令 / Copy install command"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg><span class="copy-zh zh">复制</span><span class="copy-en en">Copy</span></button></div><pre class="code-body"><code><span class="prompt">$</span>dsh plugin --profile web add dsh-root-temp-guard</code></pre><div class="code-foot"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg><span>npm</span><code>dsh-root-temp-guard</code><a href="https://www.npmjs.com/package/dsh-root-temp-guard" target="_blank" rel="noopener">npm <svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a></div></div><div class="fine-notes"><p class="fine-note"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><span><span class="zh">请从 npm 安装，不要把插件目录以绝对路径插入 profile patch。</span><span class="en">Install from npm; do not insert an absolute plugin directory into the profile patch.</span></span></p><p class="fine-note"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><span><span class="zh">旧版按绝对路径挂载时，先删除残留的 <code>- insert:</code> 条目，再重新从 npm 安装。</span><span class="en">If an older version was mounted by absolute path, remove the leftover <code>- insert:</code> row before installing from npm.</span></span></p></div></div></div></div></section>
+<section class="section" id="config"><div class="shell"><div class="section-head"><span class="section-index">03 · <span class="zh">配置</span><span class="en">Configure</span></span><h2><span class="zh">在 DSH 里直接配置，保存即生效</span><span class="en">Configure in DSH. Save and apply.</span></h2><p class="section-lead"><span class="zh">入口固定在插件页；是否出现在 DSH 设置弹窗中，由 <code>showInSettings</code> 控制。</span><span class="en">The Plugins page entry is always there; <code>showInSettings</code> controls the DSH Settings dialog entry.</span></p></div><div class="config-grid"><div class="entry-card"><h3><span class="zh">设置入口</span><span class="en">Where to configure</span></h3><div class="entry-items"><div class="entry-item"><span class="entry-icon"><svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg></span><div><div class="entry-title"><span class="zh">从插件页打开</span><span class="en">Open from the Plugins page</span><span class="tag primary"><span class="zh">始终可用</span><span class="en">Always on</span></span></div><p class="entry-desc"><span class="zh"><strong>插件</strong> → 已安装的插件包 → 组件行 <code>临时文件 ›</code>。</span><span class="en"><strong>Plugins</strong> → installed bundle → component row <code>Temp file ›</code>.</span></p></div></div><div class="entry-item"><span class="entry-icon teal"><svg class="icon" aria-hidden="true"><use href="#i-gear"></use></svg></span><div><div class="entry-title"><span class="zh">DSH 设置弹窗入口</span><span class="en">DSH Settings dialog entry</span><span class="tag neutral"><span class="zh">默认关闭</span><span class="en">Default off</span></span></div><p class="entry-desc"><span class="zh">由 <code>showInSettings</code> 控制。在设置页勾选或取消并保存，导航入口立即出现或移除。</span><span class="en">Controlled by <code>showInSettings</code>. Toggle it on the settings page and save to add or remove the navigation entry immediately.</span></p></div></div></div><div class="store-note"><p><span class="zh">配置保存在当前 profile（<code>id: root-temp-guard</code>）；设置页保存后即时生效、无需重启。</span><span class="en">Settings are stored in the active profile (<code>id: root-temp-guard</code>) and apply immediately — no restart needed.</span></p><p><a href="https://raw.githubusercontent.com/lizhijie429/dsh-root-temp-guard/main/assets/settings-page.png" target="_blank" rel="noopener"><span class="zh">查看设置页截图</span><span class="en">View settings page screenshot</span><svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a></p></div></div><div class="table-card"><div class="table-head"><h3><span class="zh">常用配置</span><span class="en">Key options</span></h3><a href="https://github.com/lizhijie429/dsh-root-temp-guard/blob/main/README.md" target="_blank" rel="noopener"><span class="zh">完整配置</span><span class="en">Full reference</span><svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a></div><div class="table-scroll"><table><thead><tr><th><span class="zh">字段</span><span class="en">Field</span></th><th><span class="zh">默认</span><span class="en">Default</span></th><th><span class="zh">说明</span><span class="en">Description</span></th></tr></thead><tbody><tr><td><code>enabled</code></td><td><span class="cell-label"><span class="zh">默认</span><span class="en">Default</span></span><code>true</code></td><td><span class="zh">总开关；关闭后立即停止拦截与清扫。</span><span class="en">Master switch; off stops enforcement and sweeping immediately.</span></td></tr><tr><td><code>showInSettings</code></td><td><span class="cell-label"><span class="zh">默认</span><span class="en">Default</span></span><code>false</code></td><td><span class="zh">是否在 DSH 设置弹窗中显示入口；默认关闭。</span><span class="en">Show the entry in the DSH Settings dialog; off by default.</span></td></tr><tr><td><code>mode</code></td><td><span class="cell-label"><span class="zh">默认</span><span class="en">Default</span></span><code>deny</code></td><td><span class="zh"><code>deny</code> 直接拒绝；<code>warn</code> 仅记录 <code>would-deny</code> 并放行。</span><span class="en"><code>deny</code> rejects; <code>warn</code> logs <code>would-deny</code> and allows.</span></td></tr><tr><td><code>tmpDirName</code></td><td><span class="cell-label"><span class="zh">默认</span><span class="en">Default</span></span><code>tmp</code></td><td><span class="zh">统一临时目录名，必须是单层路径段。</span><span class="en">Unified temp directory name; must be one path segment.</span></td></tr><tr><td><code>ensureGitignore</code></td><td><span class="cell-label"><span class="zh">默认</span><span class="en">Default</span></span><code>true</code></td><td><span class="zh">缺少等价规则时，向根 <code>.gitignore</code> 写入 <code>/&lt;tmpDir&gt;/</code>。</span><span class="en">Add <code>/&lt;tmpDir&gt;/</code> to the root <code>.gitignore</code> when no equivalent rule exists.</span></td></tr><tr><td><code>quarantine</code></td><td><span class="cell-label"><span class="zh">默认</span><span class="en">Default</span></span><code>strict</code></td><td><span class="zh"><code>strict</code> 回合结束把新增根项移入 <code>tmp/_quarantine/</code>；<code>off</code> 关闭。</span><span class="en"><code>strict</code> moves new root entries into <code>tmp/_quarantine/</code> at turn end; <code>off</code> disables sweeping.</span></td></tr></tbody></table></div></div></div></div></section>
+<section class="section" id="capabilities"><div class="shell"><div class="section-head"><span class="section-index">04 · <span class="zh">核心能力</span><span class="en">Capabilities</span></span><h2><span class="zh">四层防线，根目录只留该留的</span><span class="en">Four layers. One clean root.</span></h2><p class="section-lead"><span class="zh">拦截、统一、清扫与并发保护，全部在 DSH 工具执行层完成。</span><span class="en">Intercept, standardize, sweep and protect concurrent sessions — all at the DSH tool layer.</span></p></div><div class="highlight-head"><span class="highlight-label"><span class="zh">专属亮点</span><span class="en">SIGNATURE HIGHLIGHTS</span></span><span class="highlight-rule"></span></div><div class="highlight-grid"><article class="highlight-card"><span class="highlight-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span><div class="highlight-copy"><span class="highlight-index">H1</span><h3><span class="zh">四层防线</span><span class="en">Four enforcement layers</span></h3><p><span class="zh">审批前预检、工具守卫、realpath 写入意图与回合结束清扫，符号链接与 junction 也按真实目标判断。</span><span class="en">Pre-approval check, tool guard, realpath write intent and turn-end sweep — symlinks and junctions resolve to their real targets.</span></p></div></article><article class="highlight-card"><span class="highlight-icon"><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg></span><div class="highlight-copy"><span class="highlight-index">H2</span><h3><span class="zh">可恢复清扫</span><span class="en">Recoverable sweep</span></h3><p><span class="zh">回合结束时把本轮新增的根目录临时项移动到 <code>tmp/_quarantine/</code>，不直接删除，可随时找回。</span><span class="en">New root-level temp entries are moved to <code>tmp/_quarantine/</code> at turn end — never deleted outright.</span></p></div></article><article class="highlight-card"><span class="highlight-icon"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg></span><div class="highlight-copy"><span class="highlight-index">H3</span><h3><span class="zh">并发会话安全</span><span class="en">Concurrent-safe</span></h3><p><span class="zh">每个回合结束都可清扫，但不会移动其他活跃会话启动前就已存在的条目。</span><span class="en">Every turn can sweep without moving entries that existed before another active session started.</span></p></div></article></div><div class="feature-subhead"><span class="zh">更多能力</span><span class="en">MORE CAPABILITIES</span></div><div class="feature-grid"><article class="feature-card"><span class="feature-index">01</span><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-ban"></use></svg></span><h3><span class="zh">根目录写入拦截</span><span class="en">Root-level interception</span></h3><p><span class="zh">在审批前与工具守卫层拦截根目录临时目录与临时文件写入，覆盖内置文件工具与命令工具。</span><span class="en">Blocks temporary directories and files at the workspace root before approval and at the tool guard, covering built-in file and shell tools.</span></p></article><article class="feature-card"><span class="feature-index">02</span><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><h3><span class="zh">统一 tmp/ 约定</span><span class="en">One tmp/ convention</span></h3><p><span class="zh">自动确保统一临时目录存在，并在缺少等价规则时向根 <code>.gitignore</code> 补上 <code>/tmp/</code>。</span><span class="en">Ensures the unified temp directory exists and adds <code>/tmp/</code> to the root <code>.gitignore</code> when no equivalent rule is present.</span></p></article><article class="feature-card"><span class="feature-index">03</span><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg></span><h3><span class="zh">可配置 · 失败放行</span><span class="en">Configurable and fail-open</span></h3><p><span class="zh">目录名、名称正则、扩展名、额外工具与拒绝文案均可调，保存即时生效；内部异常只记日志，不阻塞工具。</span><span class="en">Tune the directory name, patterns, extensions, extra tools and denial text live; internal errors are logged and never block tools.</span></p></article></div><div class="flow-wrap"><span class="flow-label"><span class="zh">工作链路</span><span class="en">Pipeline</span></span><ol class="flow-steps"><li class="flow-step"><div class="flow-head"><span class="flow-num">01</span><strong><span class="zh">审批前预检</span><span class="en">Pre-check</span></strong></div><span class="flow-desc"><span class="zh">tools/pre-execute</span><span class="en">tools/pre-execute</span></span></li><li class="flow-step"><div class="flow-head"><span class="flow-num">02</span><strong><span class="zh">工具守卫</span><span class="en">Tool guard</span></strong></div><span class="flow-desc"><span class="zh">ctx.tools.guard()</span><span class="en">ctx.tools.guard()</span></span></li><li class="flow-step"><div class="flow-head"><span class="flow-num">03</span><strong><span class="zh">真实路径检查</span><span class="en">Realpath intent</span></strong></div><span class="flow-desc"><span class="zh">fs/write-intent</span><span class="en">fs/write-intent</span></span></li><li class="flow-step"><div class="flow-head"><span class="flow-num">04</span><strong><span class="zh">回合结束清扫</span><span class="en">Turn-end sweep</span></strong></div><span class="flow-desc"><span class="zh">tmp/_quarantine/</span><span class="en">tmp/_quarantine/</span></span></li></ol></div></div></section>
+<section class="section" id="family"><div class="shell"><div class="section-head"><span class="section-index">05 · <span class="zh">插件家族</span><span class="en">Plugin family</span></span><h2><span class="zh">一个插件家族，四道质量护栏</span><span class="en">One plugin family. Four guardrails.</span></h2><p class="section-lead"><span class="zh">统一的安装方式、设置入口与界面语言；可以单独使用，也可以按工作流组合。</span><span class="en">Shared install flow, settings conventions and interface language — use one or combine them.</span></p></div><div class="family-grid"><a class="family-card" href="https://lizhijie429.github.io/dsh-task-notifier/" target="_blank" rel="noopener"><div class="family-top"><span class="family-icon"><svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true"><defs><linearGradient id="fam-tn-bell" x1="12" y1="8" x2="23" y2="26" gradientUnits="userSpaceOnUse"><stop stop-color="#7AC2FF"/><stop offset="1" stop-color="#4A65E8"/></linearGradient><linearGradient id="fam-tn-wave" x1="26.9" y1="13" x2="29.3" y2="19" gradientUnits="userSpaceOnUse"><stop stop-color="#51CFDB"/><stop offset="1" stop-color="#108792"/></linearGradient></defs><path d="M17.2 7.8C13.7 7.8 11 10.6 11 14.1V17.9C11 19.2 10.5 20.2 9.6 21.1L8.8 21.9C8.3 22.4 8.65 23.3 9.35 23.3H25.05C25.75 23.3 26.1 22.4 25.6 21.9L24.8 21.1C23.9 20.2 23.4 19.2 23.4 17.9V14.1C23.4 10.6 20.7 7.8 17.2 7.8Z" fill="url(#fam-tn-bell)"/><path d="M15.45 23.3A1.75 1.75 0 0 0 18.95 23.3Z" fill="#FFFFFF"/><path d="M26.9 13C28.6 14.6 28.6 17.4 26.9 19" stroke="url(#fam-tn-wave)" stroke-width="2.2" stroke-linecap="round"/></svg></span><span class="family-tag">NOTIFY</span></div><h3><span class="zh">DSH 任务通知</span><span class="en">Task Notifier</span></h3><p><span class="zh">任务完成、失败、审批等待与失败续跑，用系统通知和自动继续接住长任务。</span><span class="en">Native task, approval and question notifications with automatic continue after transient failures.</span></p><span class="family-foot"><span class="zh">打开主页</span><span class="en">Open page</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></span></a><div class="family-card current" aria-current="page"><div class="family-top"><span class="family-icon"><svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true"><defs><linearGradient id="fam-rtg-folder" x1="10" y1="10" x2="26" y2="27" gradientUnits="userSpaceOnUse"><stop stop-color="#7CB7FF"/><stop offset="1" stop-color="#3E58D6"/></linearGradient><linearGradient id="fam-rtg-clock" x1="19.6" y1="17.8" x2="26.4" y2="24.6" gradientUnits="userSpaceOnUse"><stop stop-color="#51CFDB"/><stop offset="1" stop-color="#108792"/></linearGradient><mask id="fam-rtg-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36"><rect width="36" height="36" fill="#FFFFFF"/><circle cx="22.9" cy="21.2" r="5.3" fill="#000000"/></mask></defs><path d="M9.4 9.3H13.5C14.2 9.3 14.9 9.6 15.4 10.1L17.2 11.9H26.6C28 11.9 29.1 13 29.1 14.4V24.9C29.1 26.3 28 27.4 26.6 27.4H9.4C8 27.4 6.9 26.3 6.9 24.9V11.8C6.9 10.4 8 9.3 9.4 9.3Z" fill="url(#fam-rtg-folder)" mask="url(#fam-rtg-gap)"/><circle cx="22.9" cy="21.2" r="4.05" fill="url(#fam-rtg-clock)"/><path d="M22.9 18.6V21.2H25.4" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="family-tag">HYGIENE</span></div><h3><span class="zh">根目录临时文件守卫</span><span class="en">Root Temp Guard</span></h3><p><span class="zh">拦截工作区根目录临时产物，自动准备 tmp/ 与 .gitignore，并做可恢复清扫。</span><span class="en">Blocks root-level temp clutter, prepares tmp/ and .gitignore, and sweeps recoverably.</span></p><span class="family-foot"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span class="zh">当前页面</span><span class="en">Current page</span></span></div><a class="family-card" href="https://lizhijie429.github.io/dsh-push-privacy-guard/" target="_blank" rel="noopener"><div class="family-top"><span class="family-icon"><svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true"><defs><linearGradient id="fam-ppg-shield" x1="18" y1="6" x2="18" y2="30" gradientUnits="userSpaceOnUse"><stop stop-color="#7AC2FF"/><stop offset="1" stop-color="#4A65E8"/></linearGradient></defs><path d="M18 6L28.5 9.5V17.2C28.5 23.1 24.08 28.4 18 30C11.92 28.4 7.5 23.1 7.5 17.2V9.5L18 6Z" fill="url(#fam-ppg-shield)"/><circle cx="18" cy="16.1" r="2.15" fill="#FFFFFF"/><path d="M17.1 17.8H18.9L19.62 21.7C19.69 22.03 19.43 22.34 19.09 22.34H16.91C16.57 22.34 16.31 22.03 16.38 21.7L17.1 17.8Z" fill="#FFFFFF"/></svg></span><span class="family-tag">PRIVACY</span></div><h3><span class="zh">推送隐私检查</span><span class="en">Push Privacy Guard</span></h3><p><span class="zh">在 commit / push / gh repo sync 前扫描敏感内容，命中后审批并分级放行。</span><span class="en">Scans commit and push content for sensitive data, then asks for approval with scoped whitelists.</span></p><span class="family-foot"><span class="zh">打开主页</span><span class="en">Open page</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></span></a><a class="family-card" href="https://lizhijie429.github.io/dsh-plugin-runtime-gate/" target="_blank" rel="noopener"><div class="family-top"><span class="family-icon"><svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true"><defs><linearGradient id="fam-rg-play" x1="10.5" y1="7" x2="23.5" y2="27.5" gradientUnits="userSpaceOnUse"><stop stop-color="#7CB7FF"/><stop offset="1" stop-color="#3E58D6"/></linearGradient><linearGradient id="fam-rg-check" x1="23.8" y1="21.6" x2="29.8" y2="29" gradientUnits="userSpaceOnUse"><stop stop-color="#51CFDB"/><stop offset="1" stop-color="#108792"/></linearGradient><mask id="fam-rg-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36"><rect width="36" height="36" fill="#FFFFFF"/><circle cx="25.9" cy="25.4" r="6.2" fill="#000000"/></mask></defs><circle cx="16.2" cy="16.1" r="10.7" fill="url(#fam-rg-play)" mask="url(#fam-rg-gap)"/><path d="M13.55 11.15C13.55 10.56 14.2 10.2 14.7 10.5L21.95 15.25C22.42 15.54 22.42 16.22 21.95 16.51L14.7 21.26C14.2 21.56 13.55 21.2 13.55 20.61V11.15Z" fill="#FFFFFF"/><circle cx="25.9" cy="25.4" r="4.85" fill="url(#fam-rg-check)"/><path d="m23.55 25.45 1.65 1.65 3.05-3.35" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="family-tag">RUNTIME</span></div><h3><span class="zh">运行时门禁</span><span class="en">Runtime Gate</span></h3><p><span class="zh">在隔离真实运行时验证插件，输出哈希绑定收据与兼容性矩阵。</span><span class="en">Verifies plugins in an isolated real runtime with hash-bound receipts and a compatibility matrix.</span></p><span class="family-foot"><span class="zh">打开主页</span><span class="en">Open page</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></span></a></div><div class="market-bar"><div class="market-info"><span class="market-icon"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg></span><div><strong><span class="zh">统一插件市场索引</span><span class="en">Unified plugin market</span></strong><span class="market-desc"><span class="zh">在 DSH 中：插件 → 实验性插件 → 开启自定义插件市场 → 发现 → 添加索引源。</span><span class="en">In DSH: Plugins → Experimental → Enable custom plugin market → Discover → Add index source.</span></span></div></div><div class="market-links"><a class="market-url" href="https://lizhijie429.github.io/dsh-plugins/index.json" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg><code>https://lizhijie429.github.io/dsh-plugins/index.json</code></a><a class="market-sub" href="https://lizhijie429.github.io/dsh-root-temp-guard/index.json" target="_blank" rel="noopener"><span class="zh">本项目索引</span><span class="en">This plugin index</span> · <code>lizhijie429.github.io/dsh-root-temp-guard/index.json</code></a></div></div></div></section>
 </main>
-
-<footer>
-  <div class="wrap">
-    <span class="zh">MIT License · 卫生/约定守卫，不是安全边界 · <a href="https://github.com/lizhijie429/dsh-root-temp-guard">GitHub</a></span>
-    <span class="en">MIT License · a hygiene/convention guard, not a security boundary · <a href="https://github.com/lizhijie429/dsh-root-temp-guard">GitHub</a></span>
-  </div>
-</footer>
-
+<footer class="footer"><div class="shell"><div class="footer-top"><div class="footer-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="7" height="7" rx="2" fill="currentColor"/><rect x="13" y="4" width="7" height="7" rx="2" fill="currentColor" opacity=".68"/><rect x="4" y="13" width="7" height="7" rx="2" fill="currentColor" opacity=".68"/><rect x="13" y="13" width="7" height="7" rx="2" fill="currentColor"/></svg></span><div><strong>DSH Plugins</strong><p><span class="zh">DSH 插件家族：为 DeepSeek Harness 提供任务通知、仓库卫生、上传隐私与运行时验证。</span><span class="en">The DSH plugin family: notifications, workspace hygiene, upload privacy and runtime verification for DeepSeek Harness.</span></p></div></div><div class="footer-links"><a href="https://github.com/lizhijie429/dsh-root-temp-guard" target="_blank" rel="noopener">GitHub<svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a><a href="https://www.npmjs.com/package/dsh-root-temp-guard" target="_blank" rel="noopener">npm<svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a><a href="https://github.com/lizhijie429/dsh-root-temp-guard/blob/main/README.md" target="_blank" rel="noopener">README<svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a><a href="https://github.com/lizhijie429/dsh-root-temp-guard/issues" target="_blank" rel="noopener">Issues<svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a><a href="https://lizhijie429.github.io/dsh-plugins/index.json" target="_blank" rel="noopener"><span class="zh">市场索引</span><span class="en">Market index</span><svg class="icon" aria-hidden="true"><use href="#i-ext"></use></svg></a></div></div><div class="footer-bottom"><span class="meta"><a href="https://github.com/lizhijie429/dsh-root-temp-guard/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a> · DSH ^0.3.0-rc.5 · Node ≥24.9</span><span><span class="zh">社区项目，非 DeepSeek 官方项目。</span><span class="en">Community project, not affiliated with DeepSeek.</span></span></div></div></footer>
 <script>
-  (() => {
-    const root = document.documentElement;
-    const body = document.body;
-    const button = document.getElementById('lang');
-    const apply = lang => {
-      const zh = lang === 'zh';
-      body.classList.toggle('lang-zh', zh);
-      body.classList.toggle('lang-en', !zh);
-      root.lang = zh ? 'zh-CN' : 'en';
-      button.textContent = zh ? 'EN' : '中文';
-      try { localStorage.setItem('rtg-lang', lang); } catch {}
-    };
-    let saved = null;
-    try { saved = localStorage.getItem('rtg-lang'); } catch {}
-    const initial = saved || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
-    apply(initial === 'en' ? 'en' : 'zh');
-    button.addEventListener('click', () => apply(body.classList.contains('lang-zh') ? 'en' : 'zh'));
-  })();
+(function () {
+  var root = document.documentElement;
+  var langBtn = document.querySelector('.lang-toggle');
+  var STORAGE_KEY = 'dsh-plugin-landing-lang';
+  function setLang(lang) {
+    var isEn = lang === 'en';
+    root.dataset.lang = isEn ? 'en' : 'zh';
+    root.lang = isEn ? 'en' : 'zh-CN';
+    if (langBtn) {
+      langBtn.setAttribute('aria-label', isEn ? '切换到中文' : 'Switch to English');
+      langBtn.title = isEn ? '切换到中文' : 'Switch to English';
+    }
+  }
+  if (langBtn) {
+    langBtn.addEventListener('click', function () {
+      var next = root.dataset.lang === 'en' ? 'zh' : 'en';
+      setLang(next);
+      try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
+    });
+  }
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'en' || saved === 'zh') setLang(saved);
+  } catch (e) {}
+
+  var status = document.createElement('span');
+  status.className = 'sr-only';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  document.body.appendChild(status);
+
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    return ok;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.copy-btn'), function (btn) {
+    var zh = btn.querySelector('.copy-zh');
+    var en = btn.querySelector('.copy-en');
+    var origZh = zh ? zh.textContent : '';
+    var origEn = en ? en.textContent : '';
+    var timer = null;
+    btn.addEventListener('click', function () {
+      var text = btn.getAttribute('data-copy') || '';
+      copyText(text).then(function (ok) {
+        if (zh) zh.textContent = ok ? '已复制' : '复制失败';
+        if (en) en.textContent = ok ? 'Copied' : 'Copy failed';
+        btn.classList.toggle('copied', ok);
+        status.textContent = ok ? '命令已复制 / Command copied' : '复制失败 / Copy failed';
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () {
+          if (zh) zh.textContent = origZh;
+          if (en) en.textContent = origEn;
+          btn.classList.remove('copied');
+          status.textContent = '';
+        }, 1600);
+      });
+    });
+  });
+})();
 </script>
 </body>
 </html>

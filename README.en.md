@@ -14,6 +14,7 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 ## What's new
 
+- **0.15.9**: adds opt-in DSH Settings dialog entry `showInSettings` (default `false`; the plugin-page entry always remains). Pure output redirections such as `echo "temp" > notes.txt` now inspect only their redirect target instead of treating words in the printed content as paths; commands with real creation verbs still inspect their operands.
 - **0.15.8**: re-verified against DSH `0.3.0-rc.5` (`engines.dsh ^0.3.0-rc.5`). Fixed two enforcement gaps: (1) in a widened session subdirectory the resolved-target layer (`fs/write-intent` / `fs/edit-intent`) now judges the realpath-derived `targetKey` as authoritative, so a lexical `displayPath` under the allowed subdirectory can no longer re-allow a junction/symlink that escapes into a root-level temp entry; (2) attached POSIX/cmd redirections without spaces (`echo hi>build.log`) are tokenized as creation targets, while Windows PowerShell keeps treating `hi>file` as a literal argument and still catches `2>file` and `>file` forms. Adds `dsh-plugin-runtime-gate.config.json` declaring the turn-start `.gitignore` / `tmp` scaffold, so the real DSH 0.3.0-rc.5 runtime gate passes all 19 checks including an L4 scenario.
 - **0.15.0**: concurrent sessions finally sweep — `turn/end` no longer waits for the "last turn" (that behaviour kept writing `quarantine.deferred` under Agent Teams / workflow / multiple windows and never a `quarantine.done`). Every turn end sweeps, but only entries that appeared **after every still-active session started**; an entry that already existed when another active session started is never moved, so the safety floor is unchanged. Also fixed the wholesale false denials when a session was moved into a temp-named subdirectory (`tmp-wt`, `tmp/<task>`): everything below that subdirectory is allowed and root-level temp entries are still denied; `logFile` changes now apply immediately (no restart or remount); config warnings are re-logged after `loader/volatile-update`; the Plugins row page is skipped safely when the host lacks `configForms.whileServed`. `engines.dsh` narrowed to `^0.3.0-rc.4`, `engines.node` to `>=24.9`.
 - **0.14.1**: fixed the settings field tooltips being clipped — the bubble moved from absolute positioning centred on the ⓘ icon to fixed positioning placed from the icon's rect: clamped horizontally to the window, flipped below the label when there is no room above, with the arrow following the icon; the width cap is now `min(280px, calc(100vw - 16px))`. Long hints are no longer cut off at the left or top by the settings pane's scroll container. Options, defaults and the save mechanism are unchanged.
@@ -116,6 +117,7 @@ The `config:` block is entirely optional:
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Master switch (`false` disables the plugin) |
+| `showInSettings` | `false` | Show the plugin in the DSH Settings dialog navigation; off by default, the plugin page remains reachable from the Plugins page row |
 | `mode` | `deny` | `deny` rejects; `warn` only logs `would-deny` and allows (staged rollout) |
 | `tmpDirName` | `tmp` | Unified temp directory name; must be a single path segment, invalid values fall back to `tmp` |
 | `ensureTmpDir` | `true` | Create the unified temp dir when missing (turn start, denial, mounted pinned root) |
@@ -145,7 +147,7 @@ Example — use `scratchpad` as the temp directory and observe in `warn` mode fi
 
 ## Install
 
-The plugin is a DSH **profile bundle**: `package.json` declares `dsh.bundle.patch` → `cordis.patch.yml`, so installing it makes DSH insert the `root-temp-guard` row automatically (defaults: `tmpDirName: tmp`, `quarantine: strict`). No manual patch edit is required.
+The plugin is a DSH **profile bundle**: `package.json` declares `dsh.bundle.patch` → `cordis.patch.yml`, so installing it makes DSH insert the `root-temp-guard` row automatically (defaults: `showInSettings: false`, `tmpDirName: tmp`, `quarantine: strict`). No manual patch edit is required.
 
 > **The npm package is the only supported source.** Do **not** `insert` the plugin directory by absolute path into `cordis.patch.yml`: it ties the plugin to a local directory and, once the npm bundle is installed too, leaves an old row with the same id that shadows the bundle's row — every update then fails at the enable step (see “Migrating from the old absolute-path install” below).
 
@@ -198,12 +200,17 @@ dsh headless --patch <temporary yaml containing the root-temp-guard insert> "hel
 
 > Only for a one-off `--patch` debug run; install production copies from npm.
 
+## Settings entry
+
+- **Plugin page (always available)**: open **Plugins** → the installed bundle → click **Temp file ›** under its components. The row always registers `plugins.row.config`, so this page works whether or not the DSH Settings dialog entry is shown.
+- **DSH Settings dialog entry** (`showInSettings`, default `false`): tick **Show entry in DSH Settings dialog** on the plugin page and save to add **Temp file** to the Settings dialog navigation; clear it and save to remove the entry. The change applies immediately.
+
 ## Graphical settings page
 
-Once installed, the DSH Web client loads this package's browser half (`dsh.client`), with two entry points:
+Once installed, the DSH Web client loads this package's browser half (`dsh.client`). The plugin page is always available from `plugins.row.config`; the DSH Settings dialog entry is opt-in:
 
-- **Settings → "Temp file"** (`settings.section`, DSH 0.3's seat for a plugin's own settings page): it does **not** require installing the package as a bundle, so a temporary path-mounted debug profile gets it too; production installs come from npm;
-- **Plugins → Installed → `dsh-root-temp-guard` → the `root-temp-guard` row → Configure** (`plugins.row.config`): only for bundle installs; it opens the same form as the settings section.
+- **Plugins → Installed → `dsh-root-temp-guard` → the `root-temp-guard` row → Configure** (`plugins.row.config`): always registered; opens the settings form.
+- **Settings → "Temp file"** (`settings.section`, DSH 0.3's seat for a plugin's own settings page): registered only while `showInSettings` is `true` (default `false`).
 
 > This plugin does not register `plugins.item`: DSH reserves that list for the official settings pages (General / Models / Plugins …), where a third-party entry would be presented as an official one.
 
@@ -297,6 +304,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.15.9` | Adds opt-in `showInSettings` (default `false`) for the DSH Settings dialog while keeping the plugin-page entry; pure output redirections check only the redirect target, avoiding false positives from echoed content |
 | `0.15.8` | Re-verified on DSH 0.3.0-rc.5; widened `fs/*-intent` decisions now trust realpath `targetKey` over lexical `displayPath`; attached POSIX redirections are parsed while PowerShell literal arguments are not misclassified; ships a runtime-gate config declaring the `.gitignore` / `tmp` activation scaffold (real rc.5 gate: 19 checks pass) |
 | `0.15.7` | Landing page now includes a DSH plugin family section linking the other three plugins while marking this page as current; package behavior is unchanged |
 | `0.15.6` | Settings section cards now use DSH General Settings' 0.5px settings-card stroke and fill, 20px radius and 16px padding, with 0.5px solid row separators; tests assert the card tokens and spacing |
@@ -330,7 +338,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 - **Direct filesystem calls inside PTC `run_code` programs**: nested **tool** calls go through the same policy pipeline (guarded), but code that calls `fs` directly (e.g. `require('fs').mkdirSync`) bypasses `ctx.tools`/`ctx.fs` and is only covered by the sweep/sandbox.
 - **Agentless calls are not checked**: without a session there is no workspace context, so the guard allows the call (fail-open).
 - **Remote execution hosts (`exec-host`) are outside its scope**: since DSH 0.3 a tool call can target a remote execution host, where both the workspace root and the `fs/*-intent` targets are remote paths; comparing them with the local root makes the guard treat them as outside the workspace and allow the call (fail-open). The host's own sandbox/workspace policy owns those files.
-- **The graphical settings page only exists in the Web client**: the entries are Settings → Temp file (`settings.section`, also for absolute-path inserts) and an installed package's row configuration (`plugins.row.config`); headless / ACP profiles have no browser half, so they neither show the page nor load `lib/client.js` — edit `cordis.patch.yml` there. The page also needs DSH's settings/config-editor services (the 0.2.2 base bundle and later provide them).
+- **The graphical settings page only exists in the Web client**: the entry points are an installed package's row configuration (`plugins.row.config`, always available) and the opt-in Settings → Temp file section (`settings.section`, default off via `showInSettings`); headless / ACP profiles have no browser half, so they neither show the page nor load `lib/client.js` — edit `cordis.patch.yml` there. The page also needs DSH's settings/config-editor services (the 0.2.2 base bundle and later provide them).
 - **The workspace root follows the session directory**: after `enter_worktree` / SDK `setWorkingDirectory` moves a session to another checkout, the guard protects the NEW checkout's root (the sandbox boundary owns the original project); a move into a subdirectory of the original directory widens the boundary back to it and allows writes below that subdirectory. Pin `workspaceRoot` when a deployment needs one fixed root.
 - **The Config schema is intentionally permissive**: root `.volatile()` plus `any` fields keep legacy configs loadable and make every field editable by the page; invalid values are still reported by `normalizeConfig` at runtime and fall back to defaults, so a bad value may save but behave as the fallback.
 - **Subagent / workflow / PTC coverage is not end-to-end tested**: they share the same registry in principle, but there is no integration test yet; do not treat it as a guarantee. (Concurrent sessions are handled by sweeping at every turn end for entries new to all active sessions, see "Four enforcement layers".)

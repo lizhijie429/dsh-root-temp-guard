@@ -46,7 +46,7 @@ Web / headless / 自建 profile：
 dsh plugin --profile web add dsh-root-temp-guard
 ```
 
-安装后通过 **设置 → 临时文件** 调整配置。日志默认位于 `~/.dsh/root-temp-guard/root-temp-guard.log`。
+安装后，在 **插件** 页找到已安装的插件包，点击「包含的组件」中的 **临时文件 ›** 打开插件设置页。DSH 设置弹窗入口默认关闭（`showInSettings: false`）；如需在 **设置 → 临时文件** 中出现入口，请在插件设置页勾选「在 DSH 设置弹窗中显示入口」并保存。日志默认位于 `~/.dsh/root-temp-guard/root-temp-guard.log`。
 
 > 请从 npm 安装，不要把插件目录用绝对路径插入 profile patch。旧版按绝对路径安装时，先删除残留的 `- insert:` 条目，再重新安装。
 
@@ -63,6 +63,12 @@ dsh plugin --profile web add dsh-root-temp-guard
 
 如需先观察再启用，可将 `mode` 设为 `warn`；只想使用拦截、不自动创建目录或修改 `.gitignore` 时，关闭 `ensureTmpDir` / `ensureGitignore`。
 
+## 设置入口
+
+插件设置页始终可以从 **插件** 页打开：进入已安装的插件包，在「包含的组件」中点击 **临时文件 ›**。
+
+**DSH 设置弹窗入口**（`showInSettings`，默认 `false`）：在插件设置页勾选「在 DSH 设置弹窗中显示入口」并保存后，**设置** 弹窗左侧导航会显示「临时文件」；取消勾选并保存即可移除。修改保存后即时生效。
+
 ## 基本配置
 
 配置可写在 profile patch 的 `- id: root-temp-guard` 下，也可在设置页修改。
@@ -72,6 +78,7 @@ dsh plugin --profile web add dsh-root-temp-guard
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `enabled` | `true` | 总开关 |
+| `showInSettings` | `false` | 是否在 DSH 设置弹窗左侧导航显示入口；默认关闭，开启后仍保留插件页入口 |
 | `mode` | `deny` | `deny` 拦截；`warn` 只记录 `would-deny` 并放行 |
 | `tmpDirName` | `tmp` | 统一临时目录名，必须是单层路径段 |
 | `ensureTmpDir` | `true` | 缺少临时目录时自动创建 |
@@ -100,6 +107,7 @@ dsh plugin --profile web add dsh-root-temp-guard
 ## 兼容性与开发
 
 - DSH `^0.3.0-rc.5`（接受 0.3.x，拒绝 0.4.0），Node.js `>=24.9`；已在 DSH 0.3.0-rc.5 实测，真实运行时门禁 19 项全部通过（含 L4 场景与 L5 卸载）。
+- 0.15.9 修复与设置入口：新增可选 DSH 设置弹窗入口 `showInSettings`（默认 `false`，插件页入口始终保留）；纯输出重定向（如 `echo "temp" > notes.txt`）现在只检查重定向目标，不再把输出文本中的临时名称误判为创建目标，带真实创建动词的命令仍检查全部操作数。
 - 0.15.8 修复：widened 子目录下面向已解析目标的 `fs/write-intent` / `fs/edit-intent` 检查以 realpath `targetKey` 为准，不再被允许子目录内的 `displayPath` 短路；POSIX/cmd 无空格重定向（如 `echo hi>build.log`）按创建目标解析，Windows PowerShell 的 `hi>file` 仍按字面参数处理。
 - 零运行时依赖；Schemastery / cosmokit 以 MIT 副本内嵌。
 - 测试：`npm test`。完整检查：`npm run verify`。
