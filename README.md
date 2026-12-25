@@ -107,6 +107,7 @@ dsh plugin --profile web add dsh-root-temp-guard
 ## 兼容性与开发
 
 - DSH `^0.3.0-rc.5`（接受 0.3.x，拒绝 0.4.0），Node.js `>=24.9`；已在 DSH 0.3.0-rc.5 实测，真实运行时门禁 19 项全部通过（含 L4 场景与 L5 卸载）。
+- 0.15.10 文档：插件详情页继续回退读取包内 `README.md`；中英文 README 末尾新增「其他插件 / Other plugins」标题链接，指向 DSH 任务通知、推送隐私检查与运行时门禁的 GitHub 仓库；补充回归测试。
 - 0.15.9 修复与设置入口：新增可选 DSH 设置弹窗入口 `showInSettings`（默认 `false`，插件页入口始终保留）；纯输出重定向（如 `echo "temp" > notes.txt`）现在只检查重定向目标，不再把输出文本中的临时名称误判为创建目标，带真实创建动词的命令仍检查全部操作数。
 - 0.15.8 修复：widened 子目录下面向已解析目标的 `fs/write-intent` / `fs/edit-intent` 检查以 realpath `targetKey` 为准，不再被允许子目录内的 `displayPath` 短路；POSIX/cmd 无空格重定向（如 `echo hi>build.log`）按创建目标解析，Windows PowerShell 的 `hi>file` 仍按字面参数处理。
 - 零运行时依赖；Schemastery / cosmokit 以 MIT 副本内嵌。
@@ -120,3 +121,9 @@ dsh plugin --profile web add dsh-root-temp-guard
 ## License
 
 MIT
+
+## 其他插件
+
+- [DSH 任务通知](https://github.com/lizhijie429/dsh-task-notifier)
+- [推送隐私检查](https://github.com/lizhijie429/dsh-push-privacy-guard)
+- [运行时门禁](https://github.com/lizhijie429/dsh-plugin-runtime-gate)

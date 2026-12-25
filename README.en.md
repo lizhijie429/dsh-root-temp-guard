@@ -14,6 +14,7 @@ A DSH host plugin that intercepts tool calls creating temporary directories/file
 
 ## What's new
 
+- **0.15.10**: plugin details continue to fall back to the packaged `README.md`; `README.md` / `README.en.md` now end with "其他插件" / "Other plugins" title links to the DSH Task Notifier, Push Privacy Guard and Runtime Gate GitHub repositories. Adds a metadata regression test; package behavior is unchanged.
 - **0.15.9**: adds opt-in DSH Settings dialog entry `showInSettings` (default `false`; the plugin-page entry always remains). Pure output redirections such as `echo "temp" > notes.txt` now inspect only their redirect target instead of treating words in the printed content as paths; commands with real creation verbs still inspect their operands.
 - **0.15.8**: re-verified against DSH `0.3.0-rc.5` (`engines.dsh ^0.3.0-rc.5`). Fixed two enforcement gaps: (1) in a widened session subdirectory the resolved-target layer (`fs/write-intent` / `fs/edit-intent`) now judges the realpath-derived `targetKey` as authoritative, so a lexical `displayPath` under the allowed subdirectory can no longer re-allow a junction/symlink that escapes into a root-level temp entry; (2) attached POSIX/cmd redirections without spaces (`echo hi>build.log`) are tokenized as creation targets, while Windows PowerShell keeps treating `hi>file` as a literal argument and still catches `2>file` and `>file` forms. Adds `dsh-plugin-runtime-gate.config.json` declaring the turn-start `.gitignore` / `tmp` scaffold, so the real DSH 0.3.0-rc.5 runtime gate passes all 19 checks including an L4 scenario.
 - **0.15.0**: concurrent sessions finally sweep — `turn/end` no longer waits for the "last turn" (that behaviour kept writing `quarantine.deferred` under Agent Teams / workflow / multiple windows and never a `quarantine.done`). Every turn end sweeps, but only entries that appeared **after every still-active session started**; an entry that already existed when another active session started is never moved, so the safety floor is unchanged. Also fixed the wholesale false denials when a session was moved into a temp-named subdirectory (`tmp-wt`, `tmp/<task>`): everything below that subdirectory is allowed and root-level temp entries are still denied; `logFile` changes now apply immediately (no restart or remount); config warnings are re-logged after `loader/volatile-update`; the Plugins row page is skipped safely when the host lacks `configForms.whileServed`. `engines.dsh` narrowed to `^0.3.0-rc.4`, `engines.node` to `>=24.9`.
@@ -239,7 +240,7 @@ The package ships display metadata that the Plugin Manager and the plugin detail
 
 - the top-level `icon` in `package.json` → `assets/icon.svg` (the `./icon` export points at the same file), so plugin rows and the details page show the plugin's own icon;
 - `meta.title` / `meta.description` in `locale/en.json` and `locale/zh.json`, chosen by the DSH interface language; missing fields fall back to the package name and the `package.json` description;
-- no `meta.detail` is declared, so the details page falls back to this README, as DSH documents;
+- no `meta.detail` is declared, so the details page falls back to the package `README.md`, as DSH documents;
 - this metadata affects the interface only. The denial text the model sees still comes from `reasonTemplate` (Chinese by default, see above).
 
 ## Verify
@@ -304,6 +305,7 @@ git tag v<version> && git push origin main --tags   # 4) tag; must equal the pac
 
 | Version | Highlights |
 | --- | --- |
+| `0.15.10` | Plugin details continue to fall back to the packaged `README.md`; both READMEs now end with sibling-plugin title links to their GitHub repositories; adds metadata regression coverage |
 | `0.15.9` | Adds opt-in `showInSettings` (default `false`) for the DSH Settings dialog while keeping the plugin-page entry; pure output redirections check only the redirect target, avoiding false positives from echoed content |
 | `0.15.8` | Re-verified on DSH 0.3.0-rc.5; widened `fs/*-intent` decisions now trust realpath `targetKey` over lexical `displayPath`; attached POSIX redirections are parsed while PowerShell literal arguments are not misclassified; ships a runtime-gate config declaring the `.gitignore` / `tmp` activation scaffold (real rc.5 gate: 19 checks pass) |
 | `0.15.7` | Landing page now includes a DSH plugin family section linking the other three plugins while marking this page as current; package behavior is unchanged |
@@ -354,3 +356,9 @@ Remove the corresponding `insert` entry from `cordis.patch.yml`, or set `config.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Other plugins
+
+- [DSH Task Notifier](https://github.com/lizhijie429/dsh-task-notifier)
+- [Push Privacy Guard](https://github.com/lizhijie429/dsh-push-privacy-guard)
+- [Runtime Gate](https://github.com/lizhijie429/dsh-plugin-runtime-gate)

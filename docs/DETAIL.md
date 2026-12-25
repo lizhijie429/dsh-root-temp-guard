@@ -1,6 +1,6 @@
 # 临时文件守卫（dsh-root-temp-guard）详情
 
-> 本文件是仓库内的详情页补充材料，随 **0.15.9** 更新。安装包内随附的完整文档仍是
+> 本文件是仓库内的详情页补充材料，随 **0.15.10** 更新。安装包内随附的完整文档仍是
 > [README.md](../README.md) / [README.en.md](../README.en.md)（`docs/` 不进入 npm 包）。
 
 ## 功能
@@ -79,8 +79,9 @@
 
 ## 兼容性
 
-- 版本：`0.15.9`；
+- 版本：`0.15.10`；
 - `engines.dsh`: `^0.3.0-rc.5`（0.3.0-rc.5 及后续 0.3.x，拒绝 0.4.0）；
+- 0.15.10：插件详情页保持回退读取包内 `README.md`，中英文 README 末尾新增其他插件标题链接并补充回归测试；无运行时行为变化；
 - 0.15.9：新增可选 `showInSettings`（默认 `false`）设置弹窗入口；纯输出重定向只检查重定向目标，不再把 `echo` 内容中的临时名称误判为路径，带真实创建动词的命令仍检查全部操作数；
 - 0.15.8 修复：widened 会话子目录下的 resolved-target 检查以 realpath `targetKey` 为权威，词法 `displayPath` 不得把逃逸到根目录临时项的 junction/symlink 重新放行；POSIX/cmd 紧贴式重定向（`echo hi>build.log`）作为重定向目标解析，Windows PowerShell 的 `hi>file` 保留字面参数语义；
 - 0.15.8 随包提供 `dsh-plugin-runtime-gate.config.json`，声明回合开始自动创建 `.gitignore` / `tmp`，使真实运行时门禁可将这两项识别为已声明的工作区准备；rc.5 实测 19 项检查全部通过。

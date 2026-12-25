@@ -249,6 +249,31 @@ test('bilingual READMEs exist and link to each other', () => {
   assert.equal(zh.split('\n').length > 100, true, 'Chinese README must stay complete')
 })
 
+test('plugin details fall back to README and README links the other plugins', () => {
+  const pkg = JSON.parse(readFileSync(`${ROOT}/package.json`, 'utf8'))
+  assert.equal(pkg.files.includes('README.md'), true)
+  for (const locale of ['en', 'zh']) {
+    const meta = JSON.parse(readFileSync(`${ROOT}/locale/${locale}.json`, 'utf8')).meta
+    assert.equal(meta.detail, undefined, `${locale} meta.detail must be omitted so DSH renders README.md`)
+  }
+  const zh = readFileSync(`${ROOT}/README.md`, 'utf8')
+  for (const [title, repo] of [
+    ['DSH 任务通知', 'dsh-task-notifier'],
+    ['推送隐私检查', 'dsh-push-privacy-guard'],
+    ['运行时门禁', 'dsh-plugin-runtime-gate'],
+  ]) {
+    assert.ok(zh.includes(`- [${title}](https://github.com/lizhijie429/${repo})`), `README.md must link ${title}`)
+  }
+  const en = readFileSync(`${ROOT}/README.en.md`, 'utf8')
+  for (const [title, repo] of [
+    ['DSH Task Notifier', 'dsh-task-notifier'],
+    ['Push Privacy Guard', 'dsh-push-privacy-guard'],
+    ['Runtime Gate', 'dsh-plugin-runtime-gate'],
+  ]) {
+    assert.ok(en.includes(`- [${title}](https://github.com/lizhijie429/${repo})`), `README.en.md must link ${title}`)
+  }
+})
+
 /**
  * Descending SemVer precedence: the same order the market index format requires,
  * where a release sorts above its own prereleases.
